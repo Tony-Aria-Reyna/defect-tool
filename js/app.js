@@ -24,6 +24,7 @@ import { typicalList, templateFrom } from './typicals.js';
 import * as Search from './search.js';
 import * as Setup from './setup.js';
 import * as Try from './tryit.js';
+import * as Clock from './timer.js';
 const SURFACES = ['Floor', 'Wall', 'Ceiling', 'Exterior cladding', 'Roof', 'Joinery', 'Services'];
 
 let PV;                // plan viewer
@@ -69,8 +70,8 @@ async function boot() {
   try { await S.store.completeLink(); } catch (e) { $('sMsg').textContent = friendly(e); }
   S.store.onAuth(async u => {
     S.user = u;
-    if (!u) { cleanupProject(); show('scrSign'); $('signChecking').style.display = 'none'; $('signForm').style.display = ''; return; }
-    S.sup = await S.store.isSuper(); S.store.getLibrary('typicals').then(L => { S.lib = L; });
+    if (!u) { Clock.init(null); cleanupProject(); show('scrSign'); $('signChecking').style.display = 'none'; $('signForm').style.display = ''; return; }
+    S.sup = await S.store.isSuper(); S.store.getLibrary('typicals').then(L => { S.lib = L; }); Clock.init(u);
     try { const n = await S.store.claimInvites(); if (n) toast('You have been added to ' + n + ' project' + (n > 1 ? 's' : '')); } catch (e) { console.warn(e); }
     const j = pendingJoin();
     if (j && S.store.joinWithKey) {
@@ -1269,6 +1270,7 @@ function openMenu(page) {
   modal(`<h2>${esc(S.project.name)}</h2><p class="note">You are ${esc(ROLES[S.role] || '')}${S.sup ? ' and a system administrator' : ''} on this project.</p>
   <div class="btnlist">
     <button id="mFind">🔍 Search everything<small>Tools, defects, units, products. Spelling does not need to be exact</small></button>
+    ${Clock.available() ? '<button id="mClock">⏱ Time clock<small>Your own hours by project, variations kept apart, weekly file for Harvest. Only you can see it</small></button>' : ''}
     ${can.client() && mayUse('dash') ? '<button id="mDueV">📅 What\'s due<small>Maintenance, compliance, warranties, the defects period, and anything overdue</small></button>' : ''}
     ${a ? `<button id="mSetup">⚙ Project set-up<small>Checklist (${Setup.progress().join(' of ')}), settings, users and access, plans, rooms, AI, email digests, due dates</small></button>` : ''}
     ${can.edit() && unpinned().length ? `<button id="mPinQ">📍 Items to pin (${unpinned().length})<small>Go through open items that have no pin, one at a time</small></button>` : ''}
@@ -1288,7 +1290,7 @@ function openMenu(page) {
     <button id="mOut">⎋ Sign out<small>${esc(S.user.email)}</small></button>
   </div><p class="note" style="margin-top:12px">${esc(APP.name)} v${APP.version}${isDemo() ? ' · DEMO MODE (data stays in this browser)' : ''}</p><div class="act"><button id="mX">Close</button></div>`);
   on('mTry', Try.start); on('mFb', () => Try.feedback(false));
-  on('mFind', () => Search.open()); on('mDueV', () => FM.setModule('dash')); if ($('mSetup')) $('mSetup').onclick = () => openMenu('setup');
+  on('mFind', () => Search.open()); on('mClock', () => Clock.openSheet()); on('mDueV', () => FM.setModule('dash')); if ($('mSetup')) $('mSetup').onclick = () => openMenu('setup');
   on('mPinQ', pinQueue); on('mTick', Tick.start); on('mSync', Sync.start);
   on('mImp', Admin.importDialog); on('mAI', () => Admin.aiSettings()); on('mCheck', siteCheck); on('mInst', () => installDialog(false)); on('mReload', reloadApp); on('mKeep', () => keepPlansOnPhone(true));
   on('mViewAs', () => { modal(`<h2>Test mode</h2><p>Try the app as another role on a <b>throwaway copy</b> of this project. Press every button you like: nothing is saved to the cloud, and leaving test mode throws the copy away.</p><div class="btnlist">${['admin', 'editor', 'inspector', 'contractor', 'client', 'viewer'].map(r => `<button data-va="${r}" class="${S.viewAs === r ? 'go' : ''}">${esc(ROLES[r] || r)}<small>${esc(ROLE_HELP[r] || '')}</small></button>`).join('')}${S.testMode ? '<button data-va="">Leave test mode</button>' : ''}</div><div class="act"><button id="vaX">Close</button></div>`); $('vaX').onclick = closeModal; $('mbox').querySelectorAll('[data-va]').forEach(b => b.onclick = () => { closeModal(); b.dataset.va ? enterTestMode(b.dataset.va) : leaveTestMode(); }); }); on('mHelp', helpDialog); on('mProj', showProjects); on('mOut', () => S.store.signOut()); $('mX').onclick = closeModal;

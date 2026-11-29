@@ -1,0 +1,216 @@
+// Time clock: one person's own hours, by project, with variation work kept apart. Tap a project to start, tap another to
+// switch, tap Stop when done. A chip in the header shows it on every screen. Each week exports as a CSV in the layout
+// Harvest imports (Date, Client, Project, Task, Notes, Hours, First name, Last name).
+// Kept under timesheets/{uid}: only the person themselves can read or write it, whatever project is open.
+import { S } from './state.js';
+import { $, esc, toast, modal, closeModal, uid, download } from './util.js';
+
+const T = { root: null, months: {}, offs: [], uid: null, tick: null, week: null };
+const st = () => S.realStore || S.store;
+const pad = n => String(n).padStart(2, '0');
+const dk = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const kd = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const hm = mins => { mins = Math.max(0, Math.round(mins)); return `${Math.floor(mins / 60)}:${pad(mins % 60)}`; };
+const tm = ms => { const d = new Date(ms); return `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}${d.getHours() < 12 ? 'am' : 'pm'}`; };
+const dayTxt = k => kd(k).toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' });
+const monday = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const minsOf = e => e.end ? (e.mins != null ? e.mins : Math.round((e.end - e.start) / 60e3)) : Math.max(0, Math.round((Date.now() - e.start) / 60e3));
+const jobs = () => (T.root && T.root.jobs) || [];
+const job = id => jobs().find(j => j.id === id) || { id, short: 'Removed project', client: '', project: 'Removed project', task: '' };
+const jname = j => j.short || j.project || 'Project';
+const cfg = () => ({ varTask: 'Variations', round: 15, nag: true, first: '', last: '', ...((T.root && T.root.settings) || {}) });
+const running = () => (T.root && T.root.running) || null;
+const eligible = () => !!S.user && (S.sup || /@reseroproperty\.co\.nz$/i.test(S.user.email || '') || !!(T.root && T.root.on));
+export const available = () => eligible();
+const plain = o => JSON.parse(JSON.stringify(o));
+const modalOpen = () => $('modal') && $('modal').classList.contains('show');
+
+/* ---------- storage ---------- */
+async function saveRoot() { T.root.updated = new Date().toISOString(); try { await st().setUserDoc([], plain(T.root)); } catch (e) { toast('Time clock not saved: ' + (e.code || e.message), 7000); } chips(); }
+async function saveMonth(m) { try { await st().setUserDoc(['months', m], { entries: plain(T.months[m] || []) }); } catch (e) { toast('Time not saved: ' + (e.code || e.message), 7000); } }
+async function loadMonth(m) { if (T.months[m]) return T.months[m]; let d = null; try { d = await st().userDoc(['months', m]); } catch (e) { console.warn('time clock', e); } return (T.months[m] = (d && d.entries) || []); }
+const monthOf = ms => dk(ms).slice(0, 7);
+const allEntries = () => Object.values(T.months).flat();
+
+// Called when someone signs in or out.
+export async function init(u) {
+  T.offs.forEach(f => { try { f(); } catch (e) {} }); T.offs = []; clearInterval(T.tick); T.root = null; T.months = {}; T.uid = u ? u.uid : null; chips();
+  if (!u || !st().userDoc) return;
+  try { T.root = await st().userDoc([]); } catch (e) { console.warn('time clock', e); return; }
+  if (!T.root || !T.root.on) { chips(); return; }
+  activate();
+}
+function activate() {
+  const s = st(), now = Date.now(), prev = new Date(); prev.setDate(0);
+  T.offs.push(s.watchUserDoc([], d => { if (d) { T.root = d; chips(); } }));
+  for (const m of [monthOf(now), monthOf(prev.getTime())]) T.offs.push(s.watchUserDoc(['months', m], d => { T.months[m] = (d && d.entries) || []; }));
+  clearInterval(T.tick); T.tick = setInterval(() => { chips(); longCheck(); }, 20e3); chips();
+  setTimeout(() => { longCheck(); askOnOpen(); }, 5000);
+}
+
+/* ---------- the chip in the header, on every screen ---------- */
+function chips() {
+  document.querySelectorAll('header.top').forEach(h => {
+    let b = h.querySelector('.tclk');
+    if (!T.root || !T.root.on) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('button'); b.className = 'hbtn tclk'; b.onclick = openSheet; const before = h.querySelector('#bNew, #pUser, #bFind'); h.insertBefore(b, before || null); }
+    const r = running(), d = new Date(), work = d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() >= 7 && d.getHours() < 18;
+    b.classList.toggle('on', !!r); b.classList.toggle('off', !r && work && cfg().nag !== false);
+    b.title = r ? `Time clock: ${jname(job(r.jobId))}${r.variation ? ' (variation ' + (r.varRef || '') + ')' : ''} since ${tm(r.start)}` : 'Time clock is off: tap to start';
+    b.innerHTML = r ? `⏱ <span class="hide-m">${esc(jname(job(r.jobId)))}${r.variation ? ' <b>VAR</b>' : ''} </span>${hm(minsOf(r))}` : '⏱ Off';
+  });
+}
+
+/* ---------- start, switch, stop ---------- */
+async function stop(at, quiet) {
+  const r = running(); if (!r) return;
+  const end = at || Date.now(), mins = Math.max(0, Math.round((end - r.start) / 60e3)), m = monthOf(r.start);
+  if (mins >= 1) { await loadMonth(m); const e = { id: r.id, jobId: r.jobId, date: dk(r.start), start: r.start, end, mins, note: r.note || '' }; if (r.variation) { e.variation = true; e.varRef = r.varRef || ''; } T.months[m].push(e); await saveMonth(m); }
+  T.root.running = null; await saveRoot(); if (!quiet) toast(mins >= 1 ? `Stopped · ${hm(mins)} on ${jname(job(r.jobId))}` : 'Stopped (under a minute, not kept)');
+}
+async function start(jobId, o) {
+  if (running()) await stop(null, true);
+  T.root.running = { id: uid(), jobId, start: Date.now(), variation: !!o.variation, varRef: o.variation ? (o.varRef || '') : '', note: o.note || '' };
+  await saveRoot(); toast(`⏱ Clock started: ${jname(job(jobId))}${o.variation ? ' · variation ' + (o.varRef || '') : ''}`);
+}
+
+/* ---------- the one window: projects as big buttons, the variation switch, and Stop ---------- */
+export async function openSheet() {
+  if (!T.root || !T.root.on) return turnOn();
+  if (!jobs().filter(j => !j.archived).length) return settings();
+  const r = running(), J = jobs().filter(j => !j.archived), refs = [...new Set(allEntries().filter(e => e.varRef).map(e => e.varRef))].slice(-30);
+  modal(`<h2>⏱ ${r ? `${esc(jname(job(r.jobId)))} · ${hm(minsOf(r))}` : 'What are you working on?'}</h2>
+  <p class="note">${r ? `Running since ${tm(r.start)}${r.variation ? ` on <b>variation ${esc(r.varRef || '(no reference)')}</b>` : ''}. Tap another project to switch, or Stop.` : 'Tap a project to start the clock.'}</p>
+  <label class="opt"><input type="checkbox" id="tcVar" ${r && r.variation ? 'checked' : ''}> <span><b>Variation work</b> <span class="muted small">kept apart from normal time in the export</span></span></label>
+  <div id="tcVarBox" style="display:${r && r.variation ? '' : 'none'}"><label class="f">Variation reference<input id="tcRef" list="tcRefs" placeholder="e.g. VAR-20 corridor wall finish" value="${esc(r && r.varRef || '')}"></label><datalist id="tcRefs">${refs.map(x => `<option>${esc(x)}</option>`).join('')}</datalist></div>
+  <label class="f">What you are doing <span class="muted small">(goes into the Harvest notes)</span><input id="tcNote" placeholder="e.g. PCG report, site walk, warranty review" value="${esc(r && r.note || '')}"></label>
+  <div class="tcjobs">${J.map(j => `<button data-tj="${esc(j.id)}" class="${r && r.jobId === j.id ? 'on' : ''}"><b>${esc(jname(j))}</b><small>${r && r.jobId === j.id ? 'running · ' + hm(minsOf(r)) : esc(j.client || '')}</small></button>`).join('')}</div>
+  <p class="muted small" id="tcHint">${r ? 'To move onto a variation on the same project, tick Variation work, type the reference and tap the project again.' : ''}</p>
+  ${r ? '<button class="tcstop" id="tcStop">⏹ Stop the clock</button>' : ''}
+  <div class="act"><button id="tcHours">My hours and export</button><button id="tcAdd">+ Time I forgot</button><button id="tcSet">Projects</button><button id="tcX">Close</button></div>`);
+  const form = () => ({ variation: $('tcVar').checked, varRef: $('tcRef').value.trim().slice(0, 80), note: $('tcNote').value.trim().slice(0, 200) });
+  $('tcVar').onchange = () => { $('tcVarBox').style.display = $('tcVar').checked ? '' : 'none'; if ($('tcVar').checked) $('tcRef').focus(); };
+  const keepNote = async () => { const now = running(), f = form(); if (now && (now.note || '') !== f.note) { now.note = f.note; await saveRoot(); } };
+  // the note is kept on Stop, Close or a tap on the running project; typed before a switch it belongs to the new time, not the old
+  document.querySelectorAll('[data-tj]').forEach(b => b.onclick = async () => { const f = form(), now = running();
+    if (f.variation && !f.varRef) { toast('Type the variation reference first'); $('tcRef').focus(); return; }
+    if (now && now.jobId === b.dataset.tj && !!now.variation === f.variation && (now.varRef || '') === (f.variation ? f.varRef : '')) { await keepNote(); closeModal(); return; }
+    await start(b.dataset.tj, f); closeModal(); });
+  if ($('tcStop')) $('tcStop').onclick = async () => { await keepNote(); await stop(); closeModal(); };
+  $('tcX').onclick = async () => { await keepNote(); closeModal(); };
+  $('tcHours').onclick = () => hours(); $('tcAdd').onclick = () => editEntry(null, openSheet); $('tcSet').onclick = settings;
+}
+async function turnOn() {
+  modal(`<h2>⏱ Time clock</h2><p>Keeps your own hours by project, with variation work kept apart, and exports each week as a file Harvest can import. Only you can see your hours: nobody else on any project can.</p><p class="note">Once on, a clock chip sits in the header on every screen. It turns red during working hours when nothing is running.</p><div class="act"><button id="toX">Not now</button><button class="go" id="toGo">Turn it on</button></div>`);
+  $('toX').onclick = closeModal;
+  $('toGo').onclick = async () => { const nm = String((S.user && S.user.name) || '').trim().split(/\s+/); T.root = { on: true, jobs: [], running: null, settings: { first: nm[0] || '', last: nm.slice(1).join(' '), varTask: 'Variations', round: 15, nag: true } }; await saveRoot(); activate(); settings(); };
+}
+
+/* ---------- projects and settings ---------- */
+function settings() {
+  const c = cfg(), J = jobs().map(j => ({ ...j })); if (!J.length) J.push({ id: uid(), short: (S.project && S.project.name) || '', client: '', project: '', task: '' });
+  const row = j => `<tr data-jr="${esc(j.id)}"><td><input data-f="short" value="${esc(j.short || '')}" placeholder="Short name"></td><td><input data-f="client" value="${esc(j.client || '')}" placeholder="Client in Harvest"></td><td><input data-f="project" value="${esc(j.project || '')}" placeholder="Project in Harvest"></td><td><input data-f="task" value="${esc(j.task || '')}" placeholder="Task in Harvest"></td><td><label class="small"><input type="checkbox" data-f="archived" ${j.archived ? 'checked' : ''}> Hide</label></td></tr>`;
+  modal(`<h2>Time clock: projects and settings</h2>
+  <p class="note">Type the client, project and task <b>exactly as they are spelt in Harvest</b>. If a name does not match, Harvest makes a new client, project or task when the file is imported.</p>
+  <table class="t tcset"><tr><th>Button name</th><th>Client</th><th>Project</th><th>Task (normal time)</th><th></th></tr><tbody id="tsRows">${J.map(row).join('')}</tbody></table>
+  <p><button class="btn2" id="tsAdd">+ Project</button></p>
+  <div class="grid"><label class="f">Your first name in Harvest<input id="tsF" value="${esc(c.first)}"></label><label class="f">Your last name in Harvest<input id="tsL" value="${esc(c.last)}"></label>
+  <label class="f">Task used for variation time<input id="tsV" value="${esc(c.varTask)}" placeholder="Blank: use the normal task"></label>
+  <label class="f">Round each line to<select id="tsR">${[[0, 'Not rounded'], [6, '6 minutes (0.1 h)'], [15, '15 minutes'], [30, '30 minutes']].map(([v, t]) => `<option value="${v}" ${+c.round === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+  <label class="opt"><input type="checkbox" id="tsN" ${c.nag !== false ? 'checked' : ''}> <span>Remind me when the clock is off during working hours (red chip, and one question when I open the app on a computer)</span></label>
+  <div class="act"><button id="tsOff" title="Hides the clock. Your hours are kept.">Turn the clock off</button><button id="tsX">Cancel</button><button class="go" id="tsOk">Save</button></div>`, true);
+  $('tsAdd').onclick = () => $('tsRows').insertAdjacentHTML('beforeend', row({ id: uid() }));
+  $('tsX').onclick = () => (T.root && T.root.on && jobs().length ? openSheet() : closeModal());
+  $('tsOff').onclick = async () => { if (running()) await stop(); T.root.on = false; await saveRoot(); T.offs.forEach(f => { try { f(); } catch (e) {} }); T.offs = []; clearInterval(T.tick); chips(); closeModal(); toast('Time clock turned off. Your hours are kept: turn it on again from the menu.', 6000); };
+  $('tsOk').onclick = async () => {
+    const out = [...document.querySelectorAll('#tsRows tr')].map(tr => { const g = f => tr.querySelector(`[data-f="${f}"]`), o = { id: tr.dataset.jr, short: g('short').value.trim(), client: g('client').value.trim(), project: g('project').value.trim(), task: g('task').value.trim() }; if (g('archived').checked) o.archived = true; return o; }).filter(o => o.short || o.project);
+    out.forEach(o => { if (!o.short) o.short = o.project; });
+    if (!out.length) { toast('Add at least one project'); return; }
+    T.root.jobs = out; T.root.settings = { first: $('tsF').value.trim(), last: $('tsL').value.trim(), varTask: $('tsV').value.trim(), round: +$('tsR').value, nag: $('tsN').checked };
+    await saveRoot(); toast('Saved'); openSheet(); };
+}
+
+/* ---------- add or change a block of time ---------- */
+function editEntry(e, back) {
+  const isNew = !e, c = e ? { ...e } : { jobId: (running() || {}).jobId || (jobs().find(j => !j.archived) || {}).id, date: dk(Date.now()), mins: 60, note: '' }, mins = isNew ? 60 : minsOf(c);
+  modal(`<h2>${isNew ? 'Add time' : 'Change this time'}</h2>
+  <label class="f">Project<select id="teJ">${jobs().filter(j => !j.archived || j.id === c.jobId).map(j => `<option value="${esc(j.id)}" ${j.id === c.jobId ? 'selected' : ''}>${esc(jname(j))}</option>`).join('')}</select></label>
+  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">Hours<input id="teH" inputmode="numeric" value="${Math.floor(mins / 60)}"></label><label class="f">Minutes<input id="teM" inputmode="numeric" value="${mins % 60}"></label></div>
+  <label class="opt"><input type="checkbox" id="teV" ${c.variation ? 'checked' : ''}> <span><b>Variation work</b></span></label>
+  <label class="f">Variation reference<input id="teR" value="${esc(c.varRef || '')}" placeholder="e.g. VAR-20"></label>
+  <label class="f">What you were doing<input id="teN" value="${esc(c.note || '')}"></label>
+  ${c.exported ? `<p class="note">This time was exported for Harvest on ${esc(new Date(c.exported).toLocaleDateString('en-NZ'))}. Changing it here does not change Harvest.</p>` : ''}
+  <div class="act">${isNew ? '' : '<button id="teDel">Delete</button>'}<button id="teX">Cancel</button><button class="go" id="teOk">Save</button></div>`);
+  const done = () => (back ? back() : closeModal());
+  $('teX').onclick = done;
+  if ($('teDel')) $('teDel').onclick = async () => { const m = monthOf(e.start); await loadMonth(m); T.months[m] = T.months[m].filter(x => x.id !== e.id); await saveMonth(m); toast('Deleted'); done(); };
+  $('teOk').onclick = async () => {
+    const n = (parseInt($('teH').value, 10) || 0) * 60 + (parseInt($('teM').value, 10) || 0), date = $('teD').value || c.date, v = $('teV').checked, ref = $('teR').value.trim().slice(0, 80);
+    if (!(n > 0)) { toast('Type the hours'); return; } if (n > 24 * 60) { toast('That is more than a day'); return; } if (v && !ref) { toast('Type the variation reference'); return; } if (!$('teJ').value) { toast('Choose the project'); return; }
+    const o = { id: c.id || uid(), jobId: $('teJ').value, date, mins: n, note: $('teN').value.trim().slice(0, 200) };
+    o.start = !isNew && date === c.date ? c.start : kd(date).getTime() + 9 * 3600e3; o.end = o.start + n * 60e3; if (v) { o.variation = true; o.varRef = ref; } if (c.exported) o.exported = c.exported;
+    if (!isNew) { const m0 = monthOf(e.start); await loadMonth(m0); T.months[m0] = T.months[m0].filter(x => x.id !== e.id); if (m0 !== monthOf(o.start)) await saveMonth(m0); }
+    const m = monthOf(o.start); await loadMonth(m); T.months[m].push(o); await saveMonth(m); toast('Saved'); done(); };
+}
+
+/* ---------- my hours: one week at a time, and the Harvest file ---------- */
+async function weekEntries(mon) {
+  const days = [...Array(7)].map((_, i) => { const d = new Date(mon); d.setDate(d.getDate() + i); return dk(d.getTime()); });
+  for (const m of new Set(days.map(d => d.slice(0, 7)))) await loadMonth(m);
+  return { days, list: allEntries().filter(e => days.includes(e.date)).sort((a, b) => a.start - b.start) };
+}
+async function hours(mon) {
+  mon = mon || T.week || monday(new Date()); T.week = mon;
+  const { days, list } = await weekEntries(mon), r = running(), tot = list.reduce((n, e) => n + minsOf(e), 0), byJob = {};
+  list.forEach(e => { const k = e.jobId + '|' + (e.variation ? 'v' + (e.varRef || '') : ''); (byJob[k] || (byJob[k] = { e, n: 0 })).n += minsOf(e); });
+  const exp = list.filter(e => e.exported).length;
+  modal(`<h2>My hours</h2>
+  <div class="tcweek"><button class="btn2" id="thP">‹</button><b>${dayTxt(days[0])} to ${dayTxt(days[6])}</b><button class="btn2" id="thN">›</button><span class="sp"></span><b>${hm(tot)}</b></div>
+  ${r && days.includes(dk(r.start)) ? `<p class="note">The clock is running on ${esc(jname(job(r.jobId)))} (${hm(minsOf(r))}). Running time is not in the totals or the export until it is stopped.</p>` : ''}
+  ${days.map(d => { const L = list.filter(e => e.date === d); if (!L.length) return ''; return `<h3 class="sec">${dayTxt(d)} <span class="muted small">${hm(L.reduce((n, e) => n + minsOf(e), 0))}</span></h3>${L.map(e => `<div class="prow click" data-te="${esc(e.id)}"><div class="g"><b>${esc(jname(job(e.jobId)))}</b>${e.variation ? ` <span class="st st-amber">Variation ${esc(e.varRef || '')}</span>` : ''}<small>${tm(e.start)} to ${tm(e.end)}${e.note ? ' · ' + esc(e.note) : ''}${e.exported ? ' · exported' : ''}</small></div><b>${hm(minsOf(e))}</b></div>`).join('')}`; }).join('') || '<p class="muted">Nothing clocked this week.</p>'}
+  ${list.length ? `<h3 class="sec">Totals</h3><table class="t">${Object.values(byJob).sort((a, b) => jname(job(a.e.jobId)).localeCompare(jname(job(b.e.jobId)))).map(x => `<tr><td>${esc(jname(job(x.e.jobId)))}${x.e.variation ? ` <span class="muted">· variation ${esc(x.e.varRef || '')}</span>` : ''}</td><td style="text-align:right"><b>${hm(x.n)}</b></td><td style="text-align:right" class="muted">${(x.n / 60).toFixed(2)} h</td></tr>`).join('')}</table>` : ''}
+  ${exp ? `<p class="note">${exp} of ${list.length} line${list.length === 1 ? '' : 's'} this week ${exp === 1 ? 'has' : 'have'} already been exported.</p>` : ''}
+  <div class="act"><button id="thB">‹ Clock</button><button id="thA">+ Add time</button><button class="go" id="thX" ${list.length ? '' : 'disabled'}>⬇ Export for Harvest</button></div>`, true);
+  const shift = n => { const d = new Date(mon); d.setDate(d.getDate() + n); hours(d); };
+  $('thP').onclick = () => shift(-7); $('thN').onclick = () => shift(7); $('thB').onclick = openSheet; $('thA').onclick = () => editEntry(null, () => hours(mon));
+  document.querySelectorAll('[data-te]').forEach(b => b.onclick = () => editEntry(list.find(e => e.id === b.dataset.te), () => hours(mon)));
+  $('thX').onclick = () => exportWeek(mon, days, list);
+}
+const csvCell = v => { v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+// One line per day, project, task and variation, hours as decimals: the eight columns Harvest's time import expects, in its order.
+export function harvestRows(list, c, jobOf) {
+  const g = new Map();
+  for (const e of list) { const j = jobOf(e.jobId), task = e.variation && c.varTask ? c.varTask : (j.task || ''), k = [e.date, e.jobId, task, e.variation ? e.varRef || '' : ''].join('|');
+    const x = g.get(k) || { date: e.date, client: j.client || '', project: j.project || j.short || '', task, ref: e.variation ? e.varRef || '' : '', mins: 0, notes: [] }; x.mins += minsOf(e); if (e.note && !x.notes.includes(e.note)) x.notes.push(e.note); g.set(k, x); }
+  const rnd = +c.round || 0;
+  return [...g.values()].sort((a, b) => a.date.localeCompare(b.date) || a.project.localeCompare(b.project)).map(x => { const mins = rnd ? Math.max(rnd, Math.round(x.mins / rnd) * rnd) : x.mins, notes = [x.ref ? (c.varTask ? x.ref : 'Variation ' + x.ref) : '', x.notes.join('; ')].filter(Boolean).join(': ');
+    return [x.date, x.client, x.project, x.task, notes, (mins / 60).toFixed(2).replace(/\.?0+$/, ''), c.first, c.last]; });
+}
+async function exportWeek(mon, days, list) {
+  const c = cfg(), bad = [...new Set(list.map(e => job(e.jobId)).filter(j => !j.client || !j.project || !j.task).map(jname))];
+  if (!c.first || !c.last) { toast('Add your first and last name as they are in Harvest, then export again', 6000); return settings(); }
+  if (bad.length) { toast(`Add the Harvest client, project and task for: ${bad.join(', ')}`, 7000); return settings(); }
+  const go = async only => { const L = only ? list.filter(e => !e.exported) : list, rows = harvestRows(L, c, job), csv = [['Date', 'Client', 'Project', 'Task', 'Notes', 'Hours', 'First name', 'Last name'], ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
+    download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `Harvest time - ${c.first} ${c.last} - week of ${days[0]}.csv`);
+    const at = new Date().toISOString(), ids = new Set(L.map(e => e.id)); for (const m of new Set(L.map(e => monthOf(e.start)))) { T.months[m].forEach(e => { if (ids.has(e.id)) e.exported = at; }); await saveMonth(m); }
+    toast(`${rows.length} line${rows.length === 1 ? '' : 's'} exported, ${rows.reduce((n, r) => n + +r[5], 0).toFixed(2)} hours`, 6000); hours(mon); };
+  const done = list.filter(e => e.exported).length;
+  if (!done) return go(false);
+  modal(`<h2>Some of this week was exported before</h2><p>${done} of ${list.length} lines have already been exported. Harvest does not update time on import: importing the same time twice gives duplicates.</p><div class="act"><button id="xwX">Cancel</button><button id="xwAll">Export the whole week again</button>${done < list.length ? '<button class="go" id="xwNew">Export only the new lines</button>' : ''}</div>`);
+  $('xwX').onclick = () => hours(mon); $('xwAll').onclick = () => go(false); if ($('xwNew')) $('xwNew').onclick = () => go(true);
+}
+
+/* ---------- the clock left on: after 10 hours it asks; on a computer, opening the app with nothing running asks once ---------- */
+function longCheck() {
+  const r = running(); if (!r || modalOpen() || minsOf(r) < 600 || (r.checked && Date.now() - r.checked < 4 * 3600e3)) return;
+  const def = new Date(Math.min(Date.now() - 60e3, r.start + 8 * 3600e3));
+  modal(`<h2>⏱ Still working?</h2><p>The clock has been on <b>${esc(jname(job(r.jobId)))}</b> for ${hm(minsOf(r))}, since ${dayTxt(dk(r.start))} at ${tm(r.start)}.</p>
+  <div class="grid"><label class="f">If you stopped earlier: day<input type="date" id="lcD" value="${dk(def.getTime())}"></label><label class="f">Time<input type="time" id="lcT" value="${pad(def.getHours())}:${pad(def.getMinutes())}"></label></div>
+  <div class="act"><button id="lcGo">Yes, still going</button><button class="go" id="lcStop">I stopped at that time</button></div>`);
+  $('lcGo').onclick = async () => { r.checked = Date.now(); await saveRoot(); closeModal(); };
+  $('lcStop').onclick = async () => { const t = new Date($('lcD').value + 'T' + ($('lcT').value || '00:00')).getTime(); if (!(t > r.start)) { toast('That is before it started'); return; } if (t > Date.now()) { toast('That is in the future'); return; } await stop(t); closeModal(); };
+}
+function askOnOpen() {
+  try { const d = new Date(); if (!T.root || !T.root.on || running() || cfg().nag === false || modalOpen() || !jobs().length) return; if (!matchMedia('(pointer:fine)').matches) return; if (d.getDay() < 1 || d.getDay() > 5 || d.getHours() < 7 || d.getHours() >= 18) return;
+    if (sessionStorage.getItem('rs-clock-asked')) return; sessionStorage.setItem('rs-clock-asked', '1'); openSheet(); } catch (e) {}
+}

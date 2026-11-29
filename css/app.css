@@ -804,3 +804,13 @@ tr.mlrev td{background:#f0f9f3}tr.mlrev td.mlck{border-left:3px solid #2e9b5f}.m
 #cBody .grid{max-width:980px}#cBody h3.sec{grid-column:1/-1}
 .csub{margin:2px 0 6px;padding:4px;background:#f2f5f8;border-radius:8px}.csub button{padding:5px 10px;border-bottom:0;border-radius:6px;font-size:13px}.csub button.on{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .cinbox{border:1px solid #d8e0e8;border-radius:8px;padding:8px 10px;margin-bottom:10px}.cinbox li{margin:4px 0}
+
+/* time clock */
+.hbtn.tclk.on{background:#1f8a5b;color:#fff}.hbtn.tclk.off{background:#c0392b;color:#fff}
+.tcjobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
+.tcjobs button{padding:14px 10px;border:1px solid #cfd5dc;border-radius:8px;background:#fff;text-align:left;min-height:64px}
+.tcjobs button b{display:block;font-size:15px}.tcjobs button small{color:#667}.tcjobs button.on{background:#1f8a5b;border-color:#1f8a5b;color:#fff}.tcjobs button.on small{color:#e6f4ee}
+.tcstop{width:100%;padding:14px;border:0;border-radius:8px;background:#c0392b;color:#fff;font-weight:700;font-size:16px;margin:4px 0 8px}
+.tcweek{display:flex;align-items:center;gap:10px;margin:6px 0 10px}.tcweek .sp{flex:1}
+.tcset input{width:100%;min-width:90px}
+.st-amber{background:#fdf0d5;color:#8a5a00}
