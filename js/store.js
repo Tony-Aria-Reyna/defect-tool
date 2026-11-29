@@ -108,6 +108,7 @@ async function firebaseStore() {
     async userDoc(path) { const s = await readDoc(D('timesheets', user.uid, ...path)); return s.exists() ? s.data() : null; },
     async setUserDoc(path, data) { await localWrite(F.setDoc(D('timesheets', user.uid, ...path), data)); },
     watchUserDoc(path, cb) { return F.onSnapshot(D('timesheets', user.uid, ...path), s => cb(s.exists() ? s.data() : null), e => console.warn('time clock', e)); },
+    async listVariations(pid) { const s = await readDocs(F.query(C('projects', pid, 'contract'), F.where('kind', '==', 'vpr'))); return s.docs.map(d => ({ id: d.id, ...d.data() })); },
     async clockAccess() { const s = await readDoc(D('settings', 'timeclock')); return s.exists() ? s.data() : null; }, async setClockAccess(data) { await F.setDoc(D('settings', 'timeclock'), data); },
     async setMember(pid, uid, role, who) {
       const p = await api.getProject(pid);
@@ -247,7 +248,7 @@ async function localStore(dbName, asUser) {
     async getProject(pid) { const p = await get('projects/' + pid); return p ? { id: pid, ...p } : null; },
     async createProject(data) { const id = 'p' + Date.now().toString(36); await put('projects/' + id, { ...data, seq: 0, members: { [user.uid]: 'admin' }, memberUids: [user.uid], memberInfo: { [user.uid]: { name: user.name, email: user.email } }, created: new Date().toISOString() }); return id; },
     async updateProject(pid, patch) { const p = await get('projects/' + pid); await put('projects/' + pid, { ...p, ...patch }); },
-    async userDoc(path) { return (await get(['timesheets', user.uid, ...path].join('/'))) || null; }, async setUserDoc(path, data) { await put(['timesheets', user.uid, ...path].join('/'), data); }, watchUserDoc() { return () => {}; }, async clockAccess() { return (await get('settings/timeclock')) || null; }, async setClockAccess(d) { await put('settings/timeclock', d); },
+    async userDoc(path) { return (await get(['timesheets', user.uid, ...path].join('/'))) || null; }, async setUserDoc(path, data) { await put(['timesheets', user.uid, ...path].join('/'), data); }, watchUserDoc() { return () => {}; }, async clockAccess() { return (await get('settings/timeclock')) || null; }, async listVariations(pid) { return (await list(`projects/${pid}/contract/`)).filter(x => x.kind === 'vpr'); }, async setClockAccess(d) { await put('settings/timeclock', d); },
     async setMember(pid, uid, role) { const p = await get('projects/' + pid); if (role) p.members[uid] = role; else { delete p.members[uid]; delete (p.memberInfo || {})[uid]; } p.memberUids = Object.keys(p.members); await put('projects/' + pid, p); },
     async listInvites(pid) { return list(`projects/${pid}/invites/`); },
     async invite(pid, email, role, projectName) { const e = emailKey(email); await put(`projects/${pid}/invites/${e}`, { email: e, role, projectName, by: user.email, at: new Date().toISOString() }); return 'demo'; },

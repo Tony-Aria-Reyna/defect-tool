@@ -818,3 +818,4 @@ tr.mlrev td{background:#f0f9f3}tr.mlrev td.mlck{border-left:3px solid #2e9b5f}.m
 .tcweek{display:flex;align-items:center;gap:10px;margin:6px 0 10px}.tcweek .sp{flex:1}
 .tcset input{width:100%;min-width:90px}
 .st-amber{background:#fdf0d5;color:#8a5a00}
+.tcjobs button.var{border-color:#e0b252;background:#fffaf0}.tcjobs button.var.on{background:#b7791f;border-color:#b7791f;color:#fff}

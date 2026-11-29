@@ -5,7 +5,16 @@
 import { S } from './state.js';
 import { $, esc, toast, modal, closeModal, uid, download } from './util.js';
 
-const T = { root: null, months: {}, offs: [], uid: null, tick: null, week: null, acc: null };
+const T = { root: null, months: {}, offs: [], uid: null, tick: null, week: null, acc: null, vars: {}, projs: null };
+// the live variations (Issued, Response received, Accepted) in the Contract section of each Resero Site project a clock project is linked to
+const LIVE = ['Issued', 'Response received', 'Accepted'];
+async function liveVars() {
+  const out = [];
+  for (const j of jobs().filter(j => j.pid && !j.archived)) { let c = T.vars[j.pid];
+    if (!c || Date.now() - c.at > 5 * 60e3) { try { c = T.vars[j.pid] = { at: Date.now(), L: (await st().listVariations(j.pid)).filter(v => LIVE.includes(v.status)) }; } catch (e) { c = T.vars[j.pid] = { at: Date.now(), L: [], err: 1 }; } }
+    c.L.sort((a, b) => String(a.ref || '').localeCompare(String(b.ref || ''), undefined, { numeric: true })).forEach(v => out.push({ j, ref: [v.ref, v.title].filter(Boolean).join(' ').slice(0, 80), status: v.status })); }
+  return out;
+}
 const DOMAIN = 'reseroproperty.co.nz';
 const st = () => S.realStore || S.store;
 const pad = n => String(n).padStart(2, '0');
@@ -79,19 +88,22 @@ async function start(jobId, o) {
 }
 
 /* ---------- the one window: projects as big buttons, the variation switch, and Stop ---------- */
-export async function openSheet() {
+export async function openSheet(next) {
   if (!eligible()) { toast('The time clock is for Resero Property staff'); return; }
   if (!T.root || !T.root.on) return turnOn();
   if (!jobs().filter(j => !j.archived).length) return settings();
+  const LV = await liveVars();
   const r = running(), J = jobs().filter(j => !j.archived), refs = [...new Set(allEntries().filter(e => e.varRef).map(e => e.varRef))].slice(-30);
-  modal(`<h2>⏱ ${r ? `${esc(jname(job(r.jobId)))} · ${hm(minsOf(r))}` : 'What are you working on?'}</h2>
+  modal(`<h2>⏱ ${r ? `${esc(jname(job(r.jobId)))} · ${hm(minsOf(r))}` : next ? 'What are you working on next?' : 'What are you working on?'}</h2>
+  ${next ? `<p class="note">${esc(next)}</p>` : ''}
   <p class="note">${r ? `Running since ${tm(r.start)}${r.variation ? ` on <b>variation ${esc(r.varRef || '(no reference)')}</b>` : ''}. Tap another project to switch, or Stop.` : 'Tap a project to start the clock.'}</p>
   <label class="opt"><input type="checkbox" id="tcVar" ${r && r.variation ? 'checked' : ''}> <span><b>Variation work</b> <span class="muted small">kept apart from normal time in the export</span></span></label>
   <div id="tcVarBox" style="display:${r && r.variation ? '' : 'none'}"><label class="f">Variation reference<input id="tcRef" list="tcRefs" placeholder="e.g. VAR-20 corridor wall finish" value="${esc(r && r.varRef || '')}"></label><datalist id="tcRefs">${refs.map(x => `<option>${esc(x)}</option>`).join('')}</datalist></div>
   <label class="f">What you are doing <span class="muted small">(goes into the Harvest notes)</span><input id="tcNote" placeholder="e.g. PCG report, site walk, warranty review" value="${esc(r && r.note || '')}"></label>
+  ${LV.length ? `<h3 class="sec">Live variations <span class="muted small">(from each project's Contract section; tap to clock onto one)</span></h3><div class="tcjobs">${LV.map((x, i) => { const on = r && r.variation && r.jobId === x.j.id && r.varRef === x.ref; return `<button data-tv="${i}" class="var ${on ? 'on' : ''}"><b>${esc(x.ref)}</b><small>${esc(jname(x.j))} · ${on ? 'running · ' + hm(minsOf(r)) : esc(x.status)}</small></button>`; }).join('')}</div><h3 class="sec">Projects</h3>` : ''}
   <div class="tcjobs">${J.map(j => `<button data-tj="${esc(j.id)}" class="${r && r.jobId === j.id ? 'on' : ''}"><b>${esc(jname(j))}</b><small>${r && r.jobId === j.id ? 'running · ' + hm(minsOf(r)) : esc(j.client || '')}</small></button>`).join('')}</div>
   <p class="muted small" id="tcHint">${r ? 'To move onto a variation on the same project, tick Variation work, type the reference and tap the project again.' : ''}</p>
-  ${r ? '<button class="tcstop" id="tcStop">⏹ Stop the clock</button>' : ''}
+  ${r ? '<button class="tcstop" id="tcStop">⏹ Stop the clock</button>' : next ? '<button class="btn2" id="tcDone" style="width:100%;padding:12px;margin:4px 0 8px">Nothing: finished for now</button>' : ''}
   <div class="act"><button id="tcHours">My hours and export</button><button id="tcAdd">+ Time I forgot</button><button id="tcSet">Projects</button><button id="tcX">Close</button></div>`);
   const form = () => ({ variation: $('tcVar').checked, varRef: $('tcRef').value.trim().slice(0, 80), note: $('tcNote').value.trim().slice(0, 200) });
   $('tcVar').onchange = () => { $('tcVarBox').style.display = $('tcVar').checked ? '' : 'none'; if ($('tcVar').checked) $('tcRef').focus(); };
@@ -101,7 +113,11 @@ export async function openSheet() {
     if (f.variation && !f.varRef) { toast('Type the variation reference first'); $('tcRef').focus(); return; }
     if (now && now.jobId === b.dataset.tj && !!now.variation === f.variation && (now.varRef || '') === (f.variation ? f.varRef : '')) { await keepNote(); closeModal(); return; }
     await start(b.dataset.tj, f); closeModal(); });
-  if ($('tcStop')) $('tcStop').onclick = async () => { await keepNote(); await stop(); closeModal(); };
+  document.querySelectorAll('[data-tv]').forEach(b => b.onclick = async () => { const x = LV[+b.dataset.tv], f = form(), now = running();
+    if (now && now.variation && now.jobId === x.j.id && now.varRef === x.ref) { await keepNote(); closeModal(); return; }
+    await start(x.j.id, { variation: true, varRef: x.ref, note: f.note }); closeModal(); });
+  if ($('tcStop')) $('tcStop').onclick = async () => { await keepNote(); const was = running(), m = minsOf(was); await stop(null, true); openSheet(`Stopped ${jname(job(was.jobId))}${was.variation ? ' (' + (was.varRef || 'variation') + ')' : ''} at ${hm(m)}.`); };
+  if ($('tcDone')) $('tcDone').onclick = () => { closeModal(); toast('Clock off. Tap the chip when you start again.'); };
   $('tcX').onclick = async () => { await keepNote(); closeModal(); };
   $('tcHours').onclick = () => hours(); $('tcAdd').onclick = () => editEntry(null, openSheet); $('tcSet').onclick = settings;
 }
@@ -113,11 +129,13 @@ async function turnOn() {
 
 /* ---------- projects and settings ---------- */
 function settings() {
+  if (!T.projs) { st().listProjects().then(L => { T.projs = L.map(x => ({ id: x.id, name: x.name })).sort((a, b) => String(a.name).localeCompare(String(b.name))); settings(); }).catch(() => { T.projs = []; }); }
   const c = cfg(), J = jobs().map(j => ({ ...j })); if (!J.length) J.push({ id: uid(), short: (S.project && S.project.name) || '', client: '', project: '', task: '' });
-  const row = j => `<tr data-jr="${esc(j.id)}"><td><input data-f="short" value="${esc(j.short || '')}" placeholder="Short name"></td><td><input data-f="client" value="${esc(j.client || '')}" placeholder="Client in Harvest"></td><td><input data-f="project" value="${esc(j.project || '')}" placeholder="Project in Harvest"></td><td><input data-f="task" value="${esc(j.task || '')}" placeholder="Task in Harvest"></td><td><label class="small"><input type="checkbox" data-f="archived" ${j.archived ? 'checked' : ''}> Hide</label></td></tr>`;
+  const PJ = T.projs || [];
+  const row = j => `<tr data-jr="${esc(j.id)}"><td><input data-f="short" value="${esc(j.short || '')}" placeholder="Short name"></td><td><input data-f="client" value="${esc(j.client || '')}" placeholder="Client in Harvest"></td><td><input data-f="project" value="${esc(j.project || '')}" placeholder="Project in Harvest"></td><td><input data-f="task" value="${esc(j.task || '')}" placeholder="Task in Harvest"></td><td><select data-f="pid"><option value="">None</option>${PJ.map(x => `<option value="${esc(x.id)}" ${x.id === j.pid ? 'selected' : ''}>${esc(x.name || x.id)}</option>`).join('')}</select></td><td><label class="small"><input type="checkbox" data-f="archived" ${j.archived ? 'checked' : ''}> Hide</label></td></tr>`;
   modal(`<h2>Time clock: projects and settings</h2>
   <p class="note">Type the client, project and task <b>exactly as they are spelt in Harvest</b>. If a name does not match, Harvest makes a new client, project or task when the file is imported.</p>
-  <table class="t tcset"><tr><th>Button name</th><th>Client</th><th>Project</th><th>Task (normal time)</th><th></th></tr><tbody id="tsRows">${J.map(row).join('')}</tbody></table>
+  <table class="t tcset"><tr><th>Button name</th><th>Client</th><th>Project</th><th>Task (normal time)</th><th title="Its live variations are offered on the clock">Variations from</th><th></th></tr><tbody id="tsRows">${J.map(row).join('')}</tbody></table>
   <p><button class="btn2" id="tsAdd">+ Project</button></p>
   <div class="grid"><label class="f">Your first name in Harvest<input id="tsF" value="${esc(c.first)}"></label><label class="f">Your last name in Harvest<input id="tsL" value="${esc(c.last)}"></label>
   <label class="f">Task used for variation time<input id="tsV" value="${esc(c.varTask)}" placeholder="Blank: use the normal task"></label>
@@ -131,7 +149,7 @@ function settings() {
   $('tsX').onclick = () => (T.root && T.root.on && jobs().length ? openSheet() : closeModal());
   $('tsOff').onclick = async () => { if (running()) await stop(); T.root.on = false; await saveRoot(); T.offs.forEach(f => { try { f(); } catch (e) {} }); T.offs = []; clearInterval(T.tick); chips(); closeModal(); toast('Time clock turned off. Your hours are kept: turn it on again from the menu.', 6000); };
   $('tsOk').onclick = async () => {
-    const out = [...document.querySelectorAll('#tsRows tr')].map(tr => { const g = f => tr.querySelector(`[data-f="${f}"]`), o = { id: tr.dataset.jr, short: g('short').value.trim(), client: g('client').value.trim(), project: g('project').value.trim(), task: g('task').value.trim() }; if (g('archived').checked) o.archived = true; return o; }).filter(o => o.short || o.project);
+    const out = [...document.querySelectorAll('#tsRows tr')].map(tr => { const g = f => tr.querySelector(`[data-f="${f}"]`), o = { id: tr.dataset.jr, short: g('short').value.trim(), client: g('client').value.trim(), project: g('project').value.trim(), task: g('task').value.trim() }; if (g('pid').value) o.pid = g('pid').value; if (g('archived').checked) o.archived = true; return o; }).filter(o => o.short || o.project);
     out.forEach(o => { if (!o.short) o.short = o.project; });
     if (!out.length) { toast('Add at least one project'); return; }
     if (S.sup && $('tsAm')) { const em = [...new Set($('tsAe').value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))], bad = em.filter(x => !x.endsWith('@' + DOMAIN)), acc = { mode: $('tsAm').value, emails: em };
@@ -139,7 +157,7 @@ function settings() {
       if (acc.mode === 'list' && !em.length) { toast('List at least one person, or open it to everyone at ' + DOMAIN, 6000); return; }
       if (JSON.stringify(acc) !== JSON.stringify({ mode: (T.acc || {}).mode || 'everyone', emails: (T.acc || {}).emails || [] })) { try { await st().setClockAccess(acc); T.acc = acc; } catch (e) { toast('Access not saved: ' + (e.code || e.message), 7000); return; } } }
     T.root.jobs = out; T.root.settings = { first: $('tsF').value.trim(), last: $('tsL').value.trim(), varTask: $('tsV').value.trim(), round: +$('tsR').value, nag: $('tsN').checked };
-    await saveRoot(); toast('Saved'); openSheet(); };
+    T.vars = {}; await saveRoot(); toast('Saved'); openSheet(); };
 }
 
 /* ---------- add or change a block of time ---------- */
