@@ -163,6 +163,8 @@ async function firebaseStore() {
         let last = Date.now(); up.on('state_changed', () => { last = Date.now(); });
         const stall = new Promise(res => { const t = setInterval(() => { if (Date.now() - last > 30000) { clearInterval(t); res('slow'); } }, 2000); done.then(() => clearInterval(t), () => clearInterval(t)); });
         const w = await Promise.race([done, stall]); if (w === 'slow') { try { up.cancel(); } catch (e) {} throw new Error('the connection stalled for 30 seconds'); } } else await done; return await S.getDownloadURL(r); },
+    // a fresh download link for a stored file, when the one saved has stopped working (its access token changed)
+    async freshUrl(path) { try { return await S.getDownloadURL(S.ref(st, path)); } catch (e) { console.warn('fresh link', path, e); return ''; } },
     async fileSize(path) { try { return (await S.getMetadata(S.ref(st, path))).size; } catch (e) { return -1; } },
     async listFiles(prefix) { const r = await S.listAll(S.ref(st, prefix)); return Promise.all(r.items.map(async i => ({ url: await S.getDownloadURL(i), created: (await S.getMetadata(i)).timeCreated, name: i.name }))); },
     async deleteFile(path) { try { await S.deleteObject(S.ref(st, path)); } catch (e) {} },

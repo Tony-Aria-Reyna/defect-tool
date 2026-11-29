@@ -42,6 +42,9 @@ export async function keepPlansOnPhone(loud) {
   if (loud || bad) toast(bad ? `Saved ${ok} plan images to this device; ${bad} could not load (poor reception). They will be tried again next time.` : `All ${ok + (urls.size - todo.length)} plan images are saved on this device`, 6000);
 }
 async function imgUrl(u) { if (!u) return ''; if (urlCache[u]) return urlCache[u]; return (urlCache[u] = await S.store.resolveUrl(u)); }
+// does an image actually load (a stale storage link gives 403 and a blank plan)
+const imgOk = u => !u ? Promise.resolve(false) : /^(data|blob):/.test(u) ? Promise.resolve(true) : new Promise(res => { const i = new Image(), t = setTimeout(() => res(true), 8000); i.onload = () => { clearTimeout(t); res(true); }; i.onerror = () => { clearTimeout(t); res(navigator.onLine ? false : true); }; i.src = u; });
+async function fixPlanLink(p, key, nu) { try { if (key === 'floor') p.img = nu; else { const v = (p.views || []).find(x => x.key === key); if (!v) return; v.img = nu; } if (can.admin()) await S.store.savePlan(S.project.id, p); } catch (e) { console.warn('plan link not saved', e); } }
 async function photoSrc(p) { if (p.data) return p.data; if (p.pending) return await pendingUrl(p.id); return p.url ? await imgUrl(p.url) : ''; }
 
 /* ================================================================ screens */
@@ -563,7 +566,9 @@ export async function showPlan(id, focus) {
   markTabs();
   // Alternative views of the same sheet (ceiling plan, wall plan, cladding elevations…). Pins dropped on a view take its surface.
   S.view = S.view || {}; const views = planViews(p), vkey = views.some(v => v.key === S.view[p && p.id]) && !can.contractor() ? S.view[p.id] : 'floor', cur = views.find(v => v.key === vkey) || views[0];
-  await PV.setPlan(p, p ? await imgUrl(cur.img) : ''); PV.setZonesVisible(false); PV.setImageFit(cur.key === 'floor' ? null : ((cur.grids && cur.grids.length && p.grids && p.grids.length) ? Faces.gridFit(p.grids, cur.grids) : Faces.saneFit(cur.fit)));
+  let src = p ? await imgUrl(cur.img) : '';
+  if (p && cur.path && S.store.freshUrl && !(await imgOk(src))) { const nu = await S.store.freshUrl(cur.path); if (nu && nu !== cur.img) { src = await imgUrl(nu); fixPlanLink(p, cur.key, nu); } }
+  await PV.setPlan(p, src); PV.setZonesVisible(false); PV.setImageFit(cur.key === 'floor' ? null : ((cur.grids && cur.grids.length && p.grids && p.grids.length) ? Faces.gridFit(p.grids, cur.grids) : Faces.saneFit(cur.fit)));
   let rb = $('bRcp'); if (!rb) { rb = document.createElement('div'); rb.id = 'bRcp'; rb.className = 'viewbar'; $('planPane').appendChild(rb); }
   rb.style.display = p && views.length > 1 && !can.contractor() ? '' : 'none'; rb.classList.toggle('hidden', rb.style.display === 'none');
   rb.innerHTML = views.map(v => `<button data-view="${esc(v.key)}" class="${v.key === vkey ? 'on' : ''}">${esc(v.name)}</button>`).join('');
@@ -593,7 +598,7 @@ function stopPlacing() { placing = null; PV.setMode('view'); if ($('bPin')) { $(
 // Views of a plan: the floor plan itself plus any attached sheets (ceiling, walls, cladding). rcpImg is the older single-view field.
 export function planViews(p) {
   if (!p) return [{ key: 'floor', name: 'Floor', surface: 'Floor', img: '' }];
-  const v = [{ key: 'floor', name: 'Floor', surface: p.surface || 'Floor', img: p.img }];
+  const v = [{ key: 'floor', name: 'Floor', surface: p.surface || 'Floor', img: p.img, path: p.path }];
   if (p.rcpImg && !(p.views || []).some(x => x.key === 'ceiling')) v.push({ key: 'ceiling', name: 'Ceiling', surface: 'Ceiling', img: p.rcpImg, path: p.rcpPath });
   (p.views || []).forEach(x => v.push(x));
   return v;
