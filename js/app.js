@@ -813,7 +813,7 @@ export function openEditor(d, isNew, isDraft) {
     <label class="f">Source<select name="source" ${dis}>${opts(p.sources, w.source)}</select></label>
     <label class="f">Date raised<input type="date" name="dateRaised" value="${esc(w.dateRaised)}" ${dis}></label>
   </div>
-  <h3 class="sec">Photos <span class="sp"></span>${!ro ? '<span class="muted small" style="text-transform:none;letter-spacing:0;font-weight:400">Tap a photo to mark it up</span>' : ''}</h3>
+  <h3 class="sec">Photos <span class="sp"></span>${!ro ? '<span class="muted small" style="text-transform:none;letter-spacing:0;font-weight:400">Tap a photo to mark it up' + (matchMedia('(pointer:fine)').matches ? ' · Ctrl+V pastes a screenshot' : '') + '</span>' : ''}</h3>
   <div class="photos" id="phs"></div>
   <h3 class="sec">Attachments</h3>
   <div class="files" id="fls">${(w.files || []).map((f, i) => `<div class="file"><a href="#" data-f="${i}">📎 ${esc(f.name)}</a><span class="muted small"> · ${esc(f.by || '')} ${esc(nzDate((f.t || '').slice(0, 10)))}${f.pending ? ' · waiting to upload' : ''}</span>${!ro && (can.edit() || f.isNew) ? ` <button data-fx="${i}" class="small">✕</button>` : ''}</div>`).join('')}${!ro ? `<div class="flbtns"><button id="addfile" class="small">📎 Attach PDF or file</button>${((S.fm || {}).docs || []).length ? '<button id="findDoc" class="small">🔎 Find a project document</button>' : ''}</div>` : ''}</div>
@@ -1434,6 +1434,16 @@ function newDefectChooser() {
 async function addPhotos(fs) {
   if (!ED) return;
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (x) {} for (const f of fs) { try { ED.d.photos.push(await newPhoto(f)); } catch (x) { toast('Could not read that photo'); } } renderPhotos(); if (ED && ED.isNew) nextStep(); }
+// Paste a screenshot or a copied picture straight into the open defect (Ctrl+V / Cmd+V). Text pastes into a box as normal.
+document.addEventListener('paste', async e => {
+  if (!ED || !$('edBody') || !$('edBody').offsetParent || !can.raise()) return;
+  const imgs = [...((e.clipboardData && e.clipboardData.items) || [])].filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
+  if (!imgs.length) return;
+  e.preventDefault();
+  const at = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+  const fs = imgs.map((f, i) => f.name && f.name !== 'image.png' ? f : new File([f], `Screenshot ${at}${imgs.length > 1 ? ' ' + (i + 1) : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }));
+  await addPhotos(fs); toast(fs.length === 1 ? 'Screenshot added' : fs.length + ' pictures added');
+});
 window.addEventListener('rd-defects-changed', () => { filtersDirty = true; render(); });
 boot();
 autoFitAll();
