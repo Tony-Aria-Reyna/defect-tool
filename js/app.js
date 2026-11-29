@@ -756,7 +756,8 @@ let ED = null;
 const FIELDS = ['subcontractor', 'source', 'dateRaised', 'block', 'level', 'unit', 'room', 'surface', 'item', 'element', 'title', 'desc', 'type', 'severity', 'trade', 'responsible', 'action', 'targetDate', 'status'];
 async function newDefect() {
   const p = S.project;
-  return { id: '', isNew: true, source: S.local.source || p.sources[0], dateRaised: todayISO(), raisedBy: S.user.name, block: '', level: '', unit: '', room: '', element: '', title: '', desc: '', type: p.types[0], severity: sevDefault(p), trade: p.trades[0], responsible: p.responsible[0], action: '', targetDate: addWorkDays(todayISO(), p.dueDays || 7), status: 'Open', plan: '', x: null, y: null, photos: [], history: [], transcript: '' };
+  const lastSrc = (S.local.srcBy || {})[p.id] || S.local.source;
+  return { id: '', isNew: true, source: lastSrc && p.sources.includes(lastSrc) ? lastSrc : p.sources[0], dateRaised: todayISO(), raisedBy: S.user.name, block: '', level: '', unit: '', room: '', element: '', title: '', desc: '', type: p.types[0], severity: sevDefault(p), trade: p.trades[0], responsible: p.responsible[0], action: '', targetDate: addWorkDays(todayISO(), p.dueDays || 7), status: 'Open', plan: '', x: null, y: null, photos: [], history: [], transcript: '' };
 }
 export function openEditor(d, isNew, isDraft) {
   const w = isDraft ? d : JSON.parse(JSON.stringify(d)); const p = S.project;
@@ -900,9 +901,10 @@ function nextStep() {
 function stageGate() {
   if (!ED || !ED.staged) return true; const d = ED.d, pin = !!((d.plan && d.x != null) || d.general), ph = (d.photos || []).length > 0, dict = $('edBody').querySelector('.dict');
   const mark = (id, ok) => { const h = $(id); if (h) h.classList.toggle('done', ok); }; mark('stg1', pin); mark('stg2', ph); mark('stg3', ['title', 'desc'].some(n => { const el = $('edBody').querySelector(`[name=${n}]`); return el && el.value.trim(); }));
-  if (dict) dict.classList.toggle('locked', !(pin && ph));
-  const lk = $('stgLock'); if (lk) { lk.style.display = pin && ph ? 'none' : ''; lk.textContent = !pin && !ph ? '🔒 Pin it and add a photo first. The AI then knows where it is and can see it.' : !pin ? '🔒 Pin it on the plan first (or mark it as a general defect).' : '🔒 Add a photo first so the AI can see it.'; }
-  return pin && ph;
+  // only the pin is needed: the AI uses a photo when there is one, and works from the words alone when there is not
+  if (dict) dict.classList.toggle('locked', !pin);
+  const lk = $('stgLock'); if (lk) { lk.style.display = pin ? 'none' : ''; lk.textContent = '🔒 Pin it on the plan first (or mark it as a general defect). The AI then knows where it is.'; }
+  return pin;
 }
 async function renderPhotos() {
   const w = ED.d, ro = !can.raise(); stageGate();
@@ -990,6 +992,7 @@ async function saveEditor() {
   if (!d.title && !d.desc) { toast('Add a title or description first'); return; }
   if (ED.isNew && S.plans.length && !d.plan && !d.general) { const n = $('locNeed'); if (n) n.style.display = ''; const bx = $('locBox'); if (bx) { bx.classList.add('need'); bx.scrollIntoView({ block: 'center', behavior: 'smooth' }); } toast('Pin it on the plan first, or mark it as a general defect', 5000); return; }
   if (!d.title) d.title = d.desc.split(/[.,;]/)[0].slice(0, 70);
+  if (ED.isNew && d.source) { S.local.srcBy = { ...(S.local.srcBy || {}), [S.project.id]: d.source }; saveLocal(); }   // the next new item starts with the same source
   if (d.subcontractor) { d.subcontractor = d.subcontractor.trim(); addSubs([d.subcontractor]).catch(e => console.warn('subcontractor list', e)); }
   // Save in the background: the editor closes straight away so the next item can be opened, and a chip shows the save until it is done.
   // Changing how an item is classified (category, type, source, trade or element) needs a reason, kept in the history with the change.
@@ -1075,7 +1078,7 @@ async function aiDefects(text, cur, photo) {
   return r;
 }
 async function interpret() {
-  if (!stageGate()) { toast('Pin it and add a photo first, then the AI can fill in the form', 4500); return; }
+  if (!stageGate()) { toast('Pin it first (or mark it as a general defect), then the AI can fill in the form', 4500); return; }
   const text = $('dt').value.trim(); if (!text) { toast('Say or type the defect first'); return; }
   const cur = collect(); const btn = $('aiGo'); btn.disabled = true; aiStatus('Asking the AI…'); $('aiNote').classList.remove('show');
   try {
