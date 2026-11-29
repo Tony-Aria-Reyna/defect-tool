@@ -84,6 +84,8 @@ async function boot() {
           let mine = false; try { mine = (await S.store.listProjects()).some(x => x.id === j.pid); } catch (x) {}
           if (mine) { if (await openProject(j.pid, true)) return; } else toast('That invitation link has been replaced or used already. Ask for the invitation to be sent again.', 10000); } } }
     }
+    const lp = linkProject();
+    if (lp) { let mine = false; try { mine = (await S.store.listProjects()).some(x => x.id === lp); } catch (x) {} if (mine && (await openProject(lp, true))) return; if (!mine) toast('That link is for a project you have not been added to. Ask Resero for access.', 9000); }
     const last = S.local.lastProject;
     if (last && (await openProject(last, true))) return;
     showProjects();
@@ -211,12 +213,18 @@ export async function openProject(pid, quiet) {
     FM.start(pid); setTab('list'); b && b.done(); return true;
   } catch (e) { b && b.done(); console.error(e); if (!quiet) toast('Could not open the project: ' + friendly(e), 5000); return false; }
 }
+// A link that opens one item: the project and the item, so it works for someone whose last project was a different one.
+export const itemLink = d => location.origin + location.pathname + '#p=' + encodeURIComponent(S.project.id) + '&id=' + encodeURIComponent(d.id);
+// The link is kept through sign-in (Google sign-in can come back without it)
+const LINK0 = (() => { try { const h = String(location.hash || ''); if (/(^|[#&])(id|sub|unit|p)=/.test(h)) sessionStorage.setItem('rd-link', h); return h || sessionStorage.getItem('rd-link') || ''; } catch (e) { return location.hash || ''; } })();
+const linkProject = () => { try { return new URLSearchParams(String(LINK0).replace(/^#/, '')).get('p') || ''; } catch (e) { return ''; } };
 // Links from the summary email: #sub=TGW shows that subcontractor's open items, #unit=27 that unit's, #id=MC-012 opens the item.
 function applyDeepLink() {
-  const h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); if (![...h.keys()].length) return;
+  const h = new URLSearchParams(String(location.hash || LINK0 || '').replace(/^#/, '')); try { sessionStorage.removeItem('rd-link'); } catch (e) {} if (![...h.keys()].length) return;
   const sub = h.get('sub'), unit = h.get('unit'), id = h.get('id'); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   if (h.has('tryit')) { setTimeout(() => { if (S.project && !S.testMode) Try.start(); }, 1500); return; }
-  const go = () => { if (id) { const d = S.defects.find(q => q.id === id); if (d) openEditor(d); return; }
+  if (h.get('p') && S.project && h.get('p') !== S.project.id) return;
+  const go = (k = 0) => { if (id) { const d = S.defects.find(q => q.id === id); if (d) { setTab('list'); openEditor(d); } else if (k < 8) setTimeout(() => go(k + 1), 1500); else toast(`${id} could not be found. It may have been deleted, or you may not have access to it.`, 8000); return; }
     Object.assign(S.F, { q: '', block: '', level: '', unit: '', sev: '', trade: '', resp: '', sub: '', review: false, toReview: false, overdue: false, back: false, fresh: false, mine: false }); S.F.status = new Set(['Open', 'In progress', 'Ready for review', 'Disputed']);
     if (sub) { const m = [...new Set(S.defects.map(d => d.subcontractor).filter(Boolean))].find(n => n.toLowerCase() === sub.toLowerCase()); if (m) S.F.sub = m; else S.F.q = sub; }
     if (unit) S.F.unit = unit; filtersDirty = true; if (S.F.q) $('q').value = S.F.q; setTab('list'); render(); toast(sub ? 'Showing open items for ' + sub : 'Showing open items for Unit ' + unit, 5000); };
@@ -1178,10 +1186,21 @@ async function sendItem() {
     const p = S.project, bz = busy('Building the PDF for ' + d.id + '…');
     try {
       const where = [d.unit ? 'Unit ' + d.unit : '', d.room].filter(Boolean).join(', '), full = K.photos || K.history || K.plans || K.docs;
-      const b = await buildPdf([d], { single: true, team: true, comments: true, photos: true, plans: false, sig: false, noPh: !K.sumPh, noSnip: !K.sumPl, pack: { ...K, files: fi }, title: 'Defect ' + d.id, sub: where || 'Single item', intro: 'This sheet covers one item. Please complete it and let us know when it is ready for inspection.' }, { project: p, plans: S.plans, getBytes, logoResero: 'img/resero-navy.png', me: S.user.name }, t => bz.set(t || 'Building the PDF for ' + d.id + '…'));
-      bz.done(); deliver(b, `${safeName(p.name)} - ${safeName(d.id)}${d.unit ? ' - Unit ' + safeName(String(d.unit)) : ''}${full ? ' - full record' : ''} - ${stamp()}.pdf`, 'PDF');
+      const b = await buildPdf([d], { single: true, team: true, comments: true, photos: true, plans: false, sig: false, noPh: !K.sumPh, noSnip: !K.sumPl, pack: { ...K, files: fi }, title: 'Defect ' + d.id, sub: where || 'Single item', intro: 'This sheet covers one item. Please complete it and let us know when it is ready for inspection.', link: itemLink(d), linkText: `Open ${d.id} in ${APP.name}` }, { project: p, plans: S.plans, getBytes, logoResero: 'img/resero-navy.png', me: S.user.name }, t => bz.set(t || 'Building the PDF for ' + d.id + '…'));
+      bz.done(); deliver(b, `${safeName(p.name)} - ${safeName(d.id)}${d.unit ? ' - Unit ' + safeName(String(d.unit)) : ''}${full ? ' - full record' : ''} - ${stamp()}.pdf`, 'PDF'); linkBox(d);
     } catch (e) { console.error(e); bz.done(); toast(/fetch|CORS/i.test(e.message) ? 'Photos or plans could not be read. Check your connection and try again.' : 'Could not build the PDF: ' + e.message, 6000); }
   };
+}
+// the item's link, to paste into the email with the PDF (the PDF also carries it)
+function linkBox(d) {
+  const u = itemLink(d), html = `<a href="${esc(u)}">${esc(d.id)}: ${esc(d.title || 'open in ' + APP.name)}</a>`;
+  modal(`<h2>🔗 Link to ${esc(d.id)}</h2><p class="note">Paste this into your email with the PDF. It opens ${esc(d.id)} in ${esc(APP.name)} for anyone on the project. The PDF has the same link at the foot of each page.</p>
+  <div class="lnkbox"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.id)}: ${esc(d.title || '')}</a><small>${esc(u)}</small></div>
+  <div class="act"><button id="lkX">Close</button><button id="lkU">Copy web address</button><button class="go" id="lkC">Copy link</button></div>`);
+  const ok = t => { toast(t); };
+  $('lkX').onclick = closeModal;
+  $('lkU').onclick = async () => { try { await navigator.clipboard.writeText(u); ok('Web address copied'); } catch (e) { prompt('Copy the link', u); } };
+  $('lkC').onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([u], { type: 'text/plain' }) })]); ok('Link copied: paste it into your email'); } catch (e) { try { await navigator.clipboard.writeText(u); ok('Web address copied'); } catch (x) { prompt('Copy the link', u); } } };
 }
 const wireTg = () => document.querySelectorAll('.tg input').forEach(x => x.onchange = () => x.closest('.tg').classList.toggle('off', !x.checked));
 

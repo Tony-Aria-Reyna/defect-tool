@@ -248,6 +248,10 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
   const annot = (page, dict) => { const ref = doc.context.register(doc.context.obj(dict)); let an = page.node.lookup(P.PDFName.of('Annots')); if (!an) { an = doc.context.obj([]); page.node.set(P.PDFName.of('Annots'), an); } an.push(ref); };
   const dest = t => [t.pg.ref, P.PDFName.of('XYZ'), P.PDFNull, P.PDFNumber.of(t.y + 20), P.PDFNull];
   links.forEach(l => { const t = detail[l.id]; if (t) annot(l.pg, { Type: 'Annot', Subtype: 'Link', Rect: l.r, Border: [0, 0, 0], Dest: dest(t) }); });
+  // a single-item sheet carries a link that opens the item itself in the app
+  if (o.link) { const lab = clean(o.linkText || 'Open this item in ' + APP.name), lw = fb.widthOfTextAtSize(lab, 8.5), BLUE = hex('#1f5fa8');
+    pages.forEach(pg => { const x = (W - lw) / 2, y = M - 32; txt(pg, lab, x, y, 8.5, fb, BLUE); pg.drawLine({ start: { x, y: y - 1.5 }, end: { x: x + lw, y: y - 1.5 }, thickness: 0.5, color: BLUE });
+      annot(pg, { Type: 'Annot', Subtype: 'Link', Rect: [x - 2, y - 4, x + lw + 2, y + 10], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: P.PDFString.of(o.link) } }); }); }
   Object.entries(detail).forEach(([id, t]) => { const r = rowRefs[id]; if (r) annot(t.pg, { Type: 'Annot', Subtype: 'Link', Rect: [M, t.y - 14, M + 200, t.y + 6], Border: [0, 0, 0], Dest: dest(r) }); });
   doc.setTitle(clean(o.title + ' - ' + pr.name)); doc.setAuthor(APP.company); doc.setSubject(clean(o.sub)); doc.setProducer(APP.name);
   return new Blob([await doc.save()], { type: 'application/pdf' });

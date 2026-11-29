@@ -819,3 +819,4 @@ tr.mlrev td{background:#f0f9f3}tr.mlrev td.mlck{border-left:3px solid #2e9b5f}.m
 .tcset input{width:100%;min-width:90px}
 .st-amber{background:#fdf0d5;color:#8a5a00}
 .tcjobs button.var{border-color:#e0b252;background:#fffaf0}.tcjobs button.var.on{background:#b7791f;border-color:#b7791f;color:#fff}
+.lnkbox{border:1px solid #cfd5dc;border-radius:8px;padding:10px 12px;margin:8px 0;background:#f7f9fb}.lnkbox a{font-weight:600}.lnkbox small{display:block;color:#667;word-break:break-all;margin-top:4px}
