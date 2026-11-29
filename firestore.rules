@@ -69,9 +69,18 @@ service cloud.firestore {
     }
 
     // A person's own time clock: their hours by project. Only they can read or write it.
+    // Who may use it: Resero Property staff only (a confirmed reseroproperty.co.nz address). A system administrator can narrow
+    // that to named people in settings/timeclock = { mode: 'everyone' | 'list', emails: [...] }.
+    function clockAcc() { return get(/databases/$(db)/documents/settings/timeclock).data; }
+    function clockOk() { return isSuper() || (verified() && myDomain() == 'reseroproperty.co.nz'
+      && (!exists(/databases/$(db)/documents/settings/timeclock) || clockAcc().get('mode', 'everyone') == 'everyone' || myEmail() in clockAcc().get('emails', []))); }
+    match /settings/timeclock {
+      allow read: if signed();
+      allow write: if isSuper();
+    }
     match /timesheets/{uid} {
-      allow read, write: if signed() && request.auth.uid == uid;
-      match /months/{m} { allow read, write: if signed() && request.auth.uid == uid; }
+      allow read, write: if signed() && request.auth.uid == uid && clockOk();
+      match /months/{m} { allow read, write: if signed() && request.auth.uid == uid && clockOk(); }
     }
 
     match /projects/{pid} {

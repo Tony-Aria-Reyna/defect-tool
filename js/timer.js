@@ -5,7 +5,8 @@
 import { S } from './state.js';
 import { $, esc, toast, modal, closeModal, uid, download } from './util.js';
 
-const T = { root: null, months: {}, offs: [], uid: null, tick: null, week: null };
+const T = { root: null, months: {}, offs: [], uid: null, tick: null, week: null, acc: null };
+const DOMAIN = 'reseroproperty.co.nz';
 const st = () => S.realStore || S.store;
 const pad = n => String(n).padStart(2, '0');
 const dk = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -20,7 +21,8 @@ const job = id => jobs().find(j => j.id === id) || { id, short: 'Removed project
 const jname = j => j.short || j.project || 'Project';
 const cfg = () => ({ varTask: 'Variations', round: 15, nag: true, first: '', last: '', ...((T.root && T.root.settings) || {}) });
 const running = () => (T.root && T.root.running) || null;
-const eligible = () => !!S.user && (S.sup || /@reseroproperty\.co\.nz$/i.test(S.user.email || '') || !!(T.root && T.root.on));
+// Resero Property staff only; a system administrator can narrow it to named people (the security rules enforce the same)
+const eligible = () => { if (!S.user) return false; if (S.sup) return true; const e = String(S.user.email || '').toLowerCase(), a = T.acc || {}; return e.endsWith('@' + DOMAIN) && (a.mode !== 'list' || (a.emails || []).includes(e)); };
 export const available = () => eligible();
 const plain = o => JSON.parse(JSON.stringify(o));
 const modalOpen = () => $('modal') && $('modal').classList.contains('show');
@@ -36,6 +38,8 @@ const allEntries = () => Object.values(T.months).flat();
 export async function init(u) {
   T.offs.forEach(f => { try { f(); } catch (e) {} }); T.offs = []; clearInterval(T.tick); T.root = null; T.months = {}; T.uid = u ? u.uid : null; chips();
   if (!u || !st().userDoc) return;
+  try { T.acc = await st().clockAccess(); } catch (e) { T.acc = null; }
+  if (!eligible()) return;
   try { T.root = await st().userDoc([]); } catch (e) { console.warn('time clock', e); return; }
   if (!T.root || !T.root.on) { chips(); return; }
   activate();
@@ -55,7 +59,7 @@ function chips() {
     if (!T.root || !T.root.on) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement('button'); b.className = 'hbtn tclk'; b.onclick = openSheet; const before = h.querySelector('#bNew, #pUser, #bFind'); h.insertBefore(b, before || null); }
     const r = running(), d = new Date(), work = d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() >= 7 && d.getHours() < 18;
-    b.classList.toggle('on', !!r); b.classList.toggle('off', !r && work && cfg().nag !== false);
+    b.classList.toggle('on', !!r); b.classList.toggle('off', !r && cfg().nag !== false); b.classList.toggle('quiet', !r && !work);
     b.title = r ? `Time clock: ${jname(job(r.jobId))}${r.variation ? ' (variation ' + (r.varRef || '') + ')' : ''} since ${tm(r.start)}` : 'Time clock is off: tap to start';
     b.innerHTML = r ? `⏱ <span class="hide-m">${esc(jname(job(r.jobId)))}${r.variation ? ' <b>VAR</b>' : ''} </span>${hm(minsOf(r))}` : '⏱ Off';
   });
@@ -76,6 +80,7 @@ async function start(jobId, o) {
 
 /* ---------- the one window: projects as big buttons, the variation switch, and Stop ---------- */
 export async function openSheet() {
+  if (!eligible()) { toast('The time clock is for Resero Property staff'); return; }
   if (!T.root || !T.root.on) return turnOn();
   if (!jobs().filter(j => !j.archived).length) return settings();
   const r = running(), J = jobs().filter(j => !j.archived), refs = [...new Set(allEntries().filter(e => e.varRef).map(e => e.varRef))].slice(-30);
@@ -118,6 +123,9 @@ function settings() {
   <label class="f">Task used for variation time<input id="tsV" value="${esc(c.varTask)}" placeholder="Blank: use the normal task"></label>
   <label class="f">Round each line to<select id="tsR">${[[0, 'Not rounded'], [6, '6 minutes (0.1 h)'], [15, '15 minutes'], [30, '30 minutes']].map(([v, t]) => `<option value="${v}" ${+c.round === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
   <label class="opt"><input type="checkbox" id="tsN" ${c.nag !== false ? 'checked' : ''}> <span>Remind me when the clock is off during working hours (red chip, and one question when I open the app on a computer)</span></label>
+  ${S.sup ? `<h3 class="sec">Who can use the time clock</h3><p class="note">Only people signed in with a ${DOMAIN} address can ever use it. Each person sees only their own hours.</p>
+  <label class="f">Open to<select id="tsAm"><option value="everyone" ${(T.acc || {}).mode !== 'list' ? 'selected' : ''}>Everyone with a ${DOMAIN} address</option><option value="list" ${(T.acc || {}).mode === 'list' ? 'selected' : ''}>Only the people listed below</option></select></label>
+  <label class="f">People (one ${DOMAIN} email address per line)<textarea id="tsAe" rows="3" placeholder="name@${DOMAIN}">${esc(((T.acc || {}).emails || []).join('\n'))}</textarea></label>` : ''}
   <div class="act"><button id="tsOff" title="Hides the clock. Your hours are kept.">Turn the clock off</button><button id="tsX">Cancel</button><button class="go" id="tsOk">Save</button></div>`, true);
   $('tsAdd').onclick = () => $('tsRows').insertAdjacentHTML('beforeend', row({ id: uid() }));
   $('tsX').onclick = () => (T.root && T.root.on && jobs().length ? openSheet() : closeModal());
@@ -126,6 +134,10 @@ function settings() {
     const out = [...document.querySelectorAll('#tsRows tr')].map(tr => { const g = f => tr.querySelector(`[data-f="${f}"]`), o = { id: tr.dataset.jr, short: g('short').value.trim(), client: g('client').value.trim(), project: g('project').value.trim(), task: g('task').value.trim() }; if (g('archived').checked) o.archived = true; return o; }).filter(o => o.short || o.project);
     out.forEach(o => { if (!o.short) o.short = o.project; });
     if (!out.length) { toast('Add at least one project'); return; }
+    if (S.sup && $('tsAm')) { const em = [...new Set($('tsAe').value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))], bad = em.filter(x => !x.endsWith('@' + DOMAIN)), acc = { mode: $('tsAm').value, emails: em };
+      if (bad.length) { toast(`Only ${DOMAIN} addresses can be added: ${bad.join(', ')}`, 7000); return; }
+      if (acc.mode === 'list' && !em.length) { toast('List at least one person, or open it to everyone at ' + DOMAIN, 6000); return; }
+      if (JSON.stringify(acc) !== JSON.stringify({ mode: (T.acc || {}).mode || 'everyone', emails: (T.acc || {}).emails || [] })) { try { await st().setClockAccess(acc); T.acc = acc; } catch (e) { toast('Access not saved: ' + (e.code || e.message), 7000); return; } } }
     T.root.jobs = out; T.root.settings = { first: $('tsF').value.trim(), last: $('tsL').value.trim(), varTask: $('tsV').value.trim(), round: +$('tsR').value, nag: $('tsN').checked };
     await saveRoot(); toast('Saved'); openSheet(); };
 }
