@@ -24,7 +24,9 @@ const hm = mins => { mins = Math.max(0, Math.round(mins)); return `${Math.floor(
 const tm = ms => { const d = new Date(ms); return `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}${d.getHours() < 12 ? 'am' : 'pm'}`; };
 const dayTxt = k => kd(k).toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' });
 const monday = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
-const minsOf = e => e.end ? (e.mins != null ? e.mins : Math.round((e.end - e.start) / 60e3)) : Math.max(0, Math.round((Date.now() - e.start) / 60e3));
+// running time leaves out paused time (pausedMs so far, plus the current pause)
+const runMs = (r, at) => Math.max(0, (r.pausedAt || at || Date.now()) - r.start - (r.pausedMs || 0));
+const minsOf = e => e.end ? (e.mins != null ? e.mins : Math.round((e.end - e.start) / 60e3)) : Math.round(runMs(e) / 60e3);
 const jobs = () => (T.root && T.root.jobs) || [];
 const job = id => jobs().find(j => j.id === id) || { id, short: 'Removed project', client: '', project: 'Removed project', task: '' };
 const jname = j => j.short || j.project || 'Project';
@@ -66,18 +68,18 @@ function chips() {
   document.querySelectorAll('header.top').forEach(h => {
     let b = h.querySelector('.tclk');
     if (!T.root || !T.root.on) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement('button'); b.className = 'hbtn tclk'; b.onclick = openSheet; const before = h.querySelector('#bNew, #pUser, #bFind'); h.insertBefore(b, before || null); }
+    if (!b) { b = document.createElement('button'); b.className = 'hbtn tclk'; b.onclick = () => openSheet(); const before = h.querySelector('#bNew, #pUser, #bFind'); h.insertBefore(b, before || null); }
     const r = running(), d = new Date(), work = d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() >= 7 && d.getHours() < 18;
-    b.classList.toggle('on', !!r); b.classList.toggle('off', !r && cfg().nag !== false); b.classList.toggle('quiet', !r && !work);
-    b.title = r ? `Time clock: ${jname(job(r.jobId))}${r.variation ? ' (variation ' + (r.varRef || '') + ')' : ''} since ${tm(r.start)}` : 'Time clock is off: tap to start';
-    b.innerHTML = r ? `⏱ <span class="hide-m">${esc(jname(job(r.jobId)))}${r.variation ? ' <b>VAR</b>' : ''} </span>${hm(minsOf(r))}` : '⏱ Off';
+    b.classList.toggle('on', !!r && !r.pausedAt); b.classList.toggle('paused', !!(r && r.pausedAt)); b.classList.toggle('off', !r && cfg().nag !== false); b.classList.toggle('quiet', !r && !work);
+    b.title = r && r.pausedAt ? `Time clock paused on ${jname(job(r.jobId))} since ${tm(r.pausedAt)}: tap to resume` : r ? `Time clock: ${jname(job(r.jobId))}${r.variation ? ' (variation ' + (r.varRef || '') + ')' : ''} since ${tm(r.start)}` : 'Time clock is off: tap to start';
+    b.innerHTML = r ? `${r.pausedAt ? '⏸' : '⏱'} <span class="hide-m">${esc(jname(job(r.jobId)))}${r.variation ? ' <b>VAR</b>' : ''} </span>${hm(minsOf(r))}` : '⏱ Off';
   });
 }
 
 /* ---------- start, switch, stop ---------- */
 async function stop(at, quiet) {
   const r = running(); if (!r) return;
-  const end = at || Date.now(), mins = Math.max(0, Math.round((end - r.start) / 60e3)), m = monthOf(r.start);
+  const end = at || r.pausedAt || Date.now(), mins = Math.round(runMs(r, end) / 60e3), m = monthOf(r.start);
   if (mins >= 1) { await loadMonth(m); const e = { id: r.id, jobId: r.jobId, date: dk(r.start), start: r.start, end, mins, note: r.note || '' }; if (r.variation) { e.variation = true; e.varRef = r.varRef || ''; } T.months[m].push(e); await saveMonth(m); }
   T.root.running = null; await saveRoot(); if (!quiet) toast(mins >= 1 ? `Stopped · ${hm(mins)} on ${jname(job(r.jobId))}` : 'Stopped (under a minute, not kept)');
 }
@@ -89,37 +91,45 @@ async function start(jobId, o) {
 
 /* ---------- the one window: projects as big buttons, the variation switch, and Stop ---------- */
 export async function openSheet(next) {
+  if (typeof next !== 'string') next = '';
   if (!eligible()) { toast('The time clock is for Resero Property staff'); return; }
   if (!T.root || !T.root.on) return turnOn();
   if (!jobs().filter(j => !j.archived).length) return settings();
   const LV = await liveVars();
   const r = running(), J = jobs().filter(j => !j.archived), refs = [...new Set(allEntries().filter(e => e.varRef).map(e => e.varRef))].slice(-30);
-  modal(`<h2>⏱ ${r ? `${esc(jname(job(r.jobId)))} · ${hm(minsOf(r))}` : next ? 'What are you working on next?' : 'What are you working on?'}</h2>
+  modal(`<h2>${r && r.pausedAt ? '⏸' : '⏱'} ${r ? `${esc(jname(job(r.jobId)))} · ${hm(minsOf(r))}${r.pausedAt ? ' · paused' : ''}` : next ? 'What are you working on next?' : 'What are you working on?'}</h2>
   ${next ? `<p class="note">${esc(next)}</p>` : ''}
-  <p class="note">${r ? `Running since ${tm(r.start)}${r.variation ? ` on <b>variation ${esc(r.varRef || '(no reference)')}</b>` : ''}. Tap another project to switch, or Stop.` : 'Tap a project to start the clock.'}</p>
+  <p class="note">${r && r.pausedAt ? `Paused since ${tm(r.pausedAt)}. Resume to carry on with the same work, or tap another project to switch. ` : ''}${r ? `${r.pausedAt ? 'Started' : 'Running since'} ${tm(r.start)}${r.variation ? ` on <b>variation ${esc(r.varRef || '(no reference)')}</b>` : ''}. Tap another project to switch, or Stop.` : 'Tap a project to start the clock.'}</p>
   <label class="opt"><input type="checkbox" id="tcVar" ${r && r.variation ? 'checked' : ''}> <span><b>Variation work</b> <span class="muted small">kept apart from normal time in the export</span></span></label>
   <div id="tcVarBox" style="display:${r && r.variation ? '' : 'none'}"><label class="f">Variation reference<input id="tcRef" list="tcRefs" placeholder="e.g. VAR-20 corridor wall finish" value="${esc(r && r.varRef || '')}"></label><datalist id="tcRefs">${refs.map(x => `<option>${esc(x)}</option>`).join('')}</datalist></div>
   <label class="f">What you are doing <span class="muted small">(goes into the Harvest notes)</span><input id="tcNote" placeholder="e.g. PCG report, site walk, warranty review" value="${esc(r && r.note || '')}"></label>
   ${LV.length ? `<h3 class="sec">Live variations <span class="muted small">(from each project's Contract section; tap to clock onto one)</span></h3><div class="tcjobs">${LV.map((x, i) => { const on = r && r.variation && r.jobId === x.j.id && r.varRef === x.ref; return `<button data-tv="${i}" class="var ${on ? 'on' : ''}"><b>${esc(x.ref)}</b><small>${esc(jname(x.j))} · ${on ? 'running · ' + hm(minsOf(r)) : esc(x.status)}</small></button>`; }).join('')}</div><h3 class="sec">Projects</h3>` : ''}
   <div class="tcjobs">${J.map(j => `<button data-tj="${esc(j.id)}" class="${r && r.jobId === j.id ? 'on' : ''}"><b>${esc(jname(j))}</b><small>${r && r.jobId === j.id ? 'running · ' + hm(minsOf(r)) : esc(j.client || '')}</small></button>`).join('')}</div>
   <p class="muted small" id="tcHint">${r ? 'To move onto a variation on the same project, tick Variation work, type the reference and tap the project again.' : ''}</p>
-  ${r ? '<button class="tcstop" id="tcStop">⏹ Stop the clock</button>' : next ? '<button class="btn2" id="tcDone" style="width:100%;padding:12px;margin:4px 0 8px">Nothing: finished for now</button>' : ''}
+  ${r ? `<div class="tcrow"><button class="tcpause" id="tcPause">${r.pausedAt ? '▶ Resume' : '⏸ Pause'}</button><button class="tcstop" id="tcStop">⏹ Stop the clock</button></div>` : next ? '<button class="btn2" id="tcDone" style="width:100%;padding:12px;margin:4px 0 8px">Nothing: finished for now</button>' : ''}
   <div class="act"><button id="tcHours">My hours and export</button><button id="tcAdd">+ Time I forgot</button><button id="tcSet">Projects</button><button id="tcX">Close</button></div>`);
   const form = () => ({ variation: $('tcVar').checked, varRef: $('tcRef').value.trim().slice(0, 80), note: $('tcNote').value.trim().slice(0, 200) });
   $('tcVar').onchange = () => { $('tcVarBox').style.display = $('tcVar').checked ? '' : 'none'; if ($('tcVar').checked) $('tcRef').focus(); };
   const keepNote = async () => { const now = running(), f = form(); if (now && (now.note || '') !== f.note) { now.note = f.note; await saveRoot(); } };
   // the note is kept on Stop, Close or a tap on the running project; typed before a switch it belongs to the new time, not the old
+  const need = (f, sameJob) => { if (f.variation && !f.varRef) { flag('tcRef', 'Type the variation reference first'); return false; } if (!f.note && !sameJob) { flag('tcNote', 'Say what you are working on first. It goes into the Harvest notes.'); return false; } return true; };
+  const flag = (id, msg) => { const el = $(id); toast(msg, 4500); el.classList.add('tcneed'); el.focus(); el.oninput = () => el.classList.remove('tcneed'); };
   document.querySelectorAll('[data-tj]').forEach(b => b.onclick = async () => { const f = form(), now = running();
-    if (f.variation && !f.varRef) { toast('Type the variation reference first'); $('tcRef').focus(); return; }
+    if (!need(f, now && now.jobId === b.dataset.tj && !f.variation && !now.variation)) return;
     if (now && now.jobId === b.dataset.tj && !!now.variation === f.variation && (now.varRef || '') === (f.variation ? f.varRef : '')) { await keepNote(); closeModal(); return; }
     await start(b.dataset.tj, f); closeModal(); });
   document.querySelectorAll('[data-tv]').forEach(b => b.onclick = async () => { const x = LV[+b.dataset.tv], f = form(), now = running();
     if (now && now.variation && now.jobId === x.j.id && now.varRef === x.ref) { await keepNote(); closeModal(); return; }
+    if (!f.note) { flag('tcNote', 'Say what you are doing on ' + x.ref + ' first. It goes into the Harvest notes.'); return; }
     await start(x.j.id, { variation: true, varRef: x.ref, note: f.note }); closeModal(); });
+  if ($('tcPause')) $('tcPause').onclick = async () => { await keepNote(); const now = running(); if (!now) return;
+    if (now.pausedAt) { now.pausedMs = (now.pausedMs || 0) + (Date.now() - now.pausedAt); delete now.pausedAt; await saveRoot(); toast('▶ Resumed: ' + jname(job(now.jobId))); }
+    else { now.pausedAt = Date.now(); await saveRoot(); toast('⏸ Paused. Tap the orange chip to resume.'); }
+    closeModal(); };
   if ($('tcStop')) $('tcStop').onclick = async () => { await keepNote(); const was = running(), m = minsOf(was); await stop(null, true); openSheet(`Stopped ${jname(job(was.jobId))}${was.variation ? ' (' + (was.varRef || 'variation') + ')' : ''} at ${hm(m)}.`); };
   if ($('tcDone')) $('tcDone').onclick = () => { closeModal(); toast('Clock off. Tap the chip when you start again.'); };
   $('tcX').onclick = async () => { await keepNote(); closeModal(); };
-  $('tcHours').onclick = () => hours(); $('tcAdd').onclick = () => editEntry(null, openSheet); $('tcSet').onclick = settings;
+  $('tcHours').onclick = () => hours(); $('tcAdd').onclick = () => editEntry(null, () => openSheet()); $('tcSet').onclick = settings;
 }
 async function turnOn() {
   modal(`<h2>⏱ Time clock</h2><p>Keeps your own hours by project, with variation work kept apart, and exports each week as a file Harvest can import. Only you can see your hours: nobody else on any project can.</p><p class="note">Once on, a clock chip sits in the header on every screen. It turns red during working hours when nothing is running.</p><div class="act"><button id="toX">Not now</button><button class="go" id="toGo">Turn it on</button></div>`);
@@ -232,7 +242,7 @@ async function exportWeek(mon, days, list) {
 
 /* ---------- the clock left on: after 10 hours it asks; on a computer, opening the app with nothing running asks once ---------- */
 function longCheck() {
-  const r = running(); if (!r || modalOpen() || minsOf(r) < 600 || (r.checked && Date.now() - r.checked < 4 * 3600e3)) return;
+  const r = running(); if (!r || r.pausedAt || modalOpen() || minsOf(r) < 600 || (r.checked && Date.now() - r.checked < 4 * 3600e3)) return;
   const def = new Date(Math.min(Date.now() - 60e3, r.start + 8 * 3600e3));
   modal(`<h2>⏱ Still working?</h2><p>The clock has been on <b>${esc(jname(job(r.jobId)))}</b> for ${hm(minsOf(r))}, since ${dayTxt(dk(r.start))} at ${tm(r.start)}.</p>
   <div class="grid"><label class="f">If you stopped earlier: day<input type="date" id="lcD" value="${dk(def.getTime())}"></label><label class="f">Time<input type="time" id="lcT" value="${pad(def.getHours())}:${pad(def.getMinutes())}"></label></div>

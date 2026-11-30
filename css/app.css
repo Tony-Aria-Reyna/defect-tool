@@ -820,3 +820,7 @@ tr.mlrev td{background:#f0f9f3}tr.mlrev td.mlck{border-left:3px solid #2e9b5f}.m
 .st-amber{background:#fdf0d5;color:#8a5a00}
 .tcjobs button.var{border-color:#e0b252;background:#fffaf0}.tcjobs button.var.on{background:#b7791f;border-color:#b7791f;color:#fff}
 .lnkbox{border:1px solid #cfd5dc;border-radius:8px;padding:10px 12px;margin:8px 0;background:#f7f9fb}.lnkbox a{font-weight:600}.lnkbox small{display:block;color:#667;word-break:break-all;margin-top:4px}
+.hbtn.tclk.paused{background:#e67e00;color:#fff;animation:tclkorange 1.2s ease-in-out infinite}@keyframes tclkorange{50%{background:#a85b00}}
+@media (prefers-reduced-motion:reduce){.hbtn.tclk.paused{animation:none}}
+.tcrow{display:flex;gap:8px}.tcrow .tcstop{flex:2}.tcpause{flex:1;padding:14px;border:0;border-radius:8px;background:#e67e00;color:#fff;font-weight:700;font-size:16px;margin:4px 0 8px}
+.tcneed{border-color:#d93025!important;box-shadow:0 0 0 3px rgba(217,48,37,.2)}
