@@ -824,3 +824,4 @@ tr.mlrev td{background:#f0f9f3}tr.mlrev td.mlck{border-left:3px solid #2e9b5f}.m
 @media (prefers-reduced-motion:reduce){.hbtn.tclk.paused{animation:none}}
 .tcrow{display:flex;gap:8px}.tcrow .tcstop{flex:2}.tcpause{flex:1;padding:14px;border:0;border-radius:8px;background:#e67e00;color:#fff;font-weight:700;font-size:16px;margin:4px 0 8px}
 .tcneed{border-color:#d93025!important;box-shadow:0 0 0 3px rgba(217,48,37,.2)}
+.kalts{margin:6px 0 4px}.kalts div{margin:4px 0}.kalt{padding:3px 9px;font-size:12.5px;margin:2px 4px 2px 0}

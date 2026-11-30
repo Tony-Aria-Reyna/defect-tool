@@ -662,12 +662,15 @@ function editContact(c) {
     ${field('Full registered name (used on deeds)', 'kL', sv.legal || '', 'placeholder="e.g. Triden Construction Limited"', true)}
     ${field('Company number or NZBN', 'kZ', sv.nzbn || '')}${field('Address', 'kAd', sv.address || '')}
     ${field('Trade or what they did', 'kT', sv.trade || c.work, 'placeholder="e.g. Plumbing; hot water cylinders"', true)}
-    ${field('Contact person', 'kN', sv.name || c.sName || '')}${field('Phone', 'kP', sv.phone || c.sPhone || '', 'list="kPl"')}
-    ${field('Email', 'kE', sv.email || c.sEmail || '', 'list="kEl"', true)}
+    ${field('Contact person', 'kN', sv.name || c.sName || '')}${field('Phone', 'kP', sv.phone || c.sPhone || '')}
+    ${field('Email', 'kE', sv.email || c.sEmail || '', '', true)}
     ${sel('Shown in', 'kA', opts(['FM', 'Both', 'Not shown'], sv.audience || 'FM'))}${field('After-hours phone', 'kH', sv.afterHours)}
     ${area('Notes', 'kO', sv.notes)}
-  </div><datalist id="kPl">${c.phoneList.map(x => `<option>${esc(x)}</option>`).join('')}</datalist><datalist id="kEl">${c.emailList.map(x => `<option>${esc(x)}</option>`).join('')}</datalist>
-  ${!c.saved && (c.emailList.length || c.phoneList.length) ? '<p class="note">The phone and email were read from this company\'s documents. Other numbers and addresses found are offered when you click in the box. Check them, then Save to confirm.</p>' : ''}
+  </div>
+  ${(() => { const P = c.phoneList.filter(x => x !== (sv.phone || c.sPhone)), E = c.emailList.filter(x => x !== (sv.email || c.sEmail)); if (ro || (!P.length && !E.length)) return '';
+    const chip = (k, v) => `<button type="button" class="btn2 kalt" data-alt="${k}" data-v="${esc(v)}">${esc(v)}</button>`;
+    return `<div class="kalts">${P.length ? `<div><span class="muted small">Other phone numbers in their documents (tap to use):</span> ${P.slice(0, 6).map(v => chip('kP', v)).join('')}</div>` : ''}${E.length ? `<div><span class="muted small">Other email addresses (tap to use):</span> ${E.slice(0, 6).map(v => chip('kE', v)).join('')}</div>` : ''}</div>`; })()}
+  ${!c.saved && (c.emailList.length || c.phoneList.length) ? '<p class="note">The phone and email above were read from this company\'s documents and are not confirmed yet. Check them, then Save to confirm.</p>' : ''}
   ${(c.people || []).length ? `<h3 class="sec">People named in their documents <span class="muted small">(read automatically; check before relying on them)</span></h3>${c.people.slice(0, 8).map((P, i) => `<div class="prow"><div class="g"><b>${esc(P.n)}</b>${P.r ? ' <span class="muted">' + esc(P.r) + '</span>' : ''}<small>${esc([P.m, P.p, P.e].filter(Boolean).join(' · '))} · ${P.docs} document${P.docs === 1 ? '' : 's'}</small></div>${ro ? '' : `<button class="btn2" data-use="${i}">Use as main</button><button class="btn2" data-oth="${i}">+ Other</button>`}</div>`).join('')}` : ''}
   <div id="kOth"></div>
   ${!c.saved && !isNew && can.admin() ? `<h3 class="sec">Not a separate company?</h3><div class="prow"><select id="kSame" style="flex:1"><option value="">Same company as…</option>${directory().filter(o => o.key !== c.key).map(o => `<option>${esc(o.company)}</option>`).join('')}</select><button class="btn2" id="kSkip">Not a company: hide</button></div>` : ''}
@@ -679,6 +682,7 @@ function editContact(c) {
     onDelete: c.saved ? async () => { const dir = (S.project.directory || []).filter(x => x.id !== sv.id); await S.store.updateProject(S.project.id, { directory: dir }); S.project.directory = dir; setTimeout(render, 50); } : null });
   document.querySelectorAll('#s2Body [data-open]').forEach(l => l.onclick = e => { e.preventDefault(); openDoc(fm().docs.find(d => d.id === l.dataset.open)); });
   document.querySelectorAll('#s2Body [data-use]').forEach(u => u.onclick = () => { const P = c.people[+u.dataset.use]; $('kN').value = P.n; $('kP').value = P.m || P.p || $('kP').value; if (P.e) $('kE').value = P.e; if (P.m && P.p && !$('kH').value) $('kO').value = [$('kO').value, 'Landline ' + P.p].filter(Boolean).join('. '); toast('Filled in. Save to confirm.'); });
+  document.querySelectorAll('#s2Body [data-alt]').forEach(b => b.onclick = () => { $(b.dataset.alt).value = b.dataset.v; toast('Filled in. Save to confirm.'); });
   wireOth(); document.querySelectorAll('#s2Body [data-oth]').forEach(u => u.onclick = () => { const P = c.people[+u.dataset.oth]; if (!others.some(x => x.n.toLowerCase() === P.n.toLowerCase())) others.push(P); wireOth(); });
   if ($('kSame')) { $('kSame').onchange = async e => { const to = e.target.value; if (!to) return; if (await setRule('same', c, to)) { closeSheet(); toast(`${c.company} now counts as ${to}`); render(); } };
     $('kSkip').onclick = async () => { if (await setRule('skip', c)) { closeSheet(); toast(`${c.company} hidden from Contacts`); render(); } }; }
