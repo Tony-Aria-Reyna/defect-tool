@@ -708,40 +708,74 @@ function hiddenContacts() {
   $('hcX').onclick = () => { closeModal(); render(); };
   document.querySelectorAll('[data-un]').forEach(b => b.onclick = async () => { if (await setRule('undo', { key: b.dataset.un })) hiddenContacts(); });
 }
+// Each company found is one card: say which company it really is, correct the details, then Add, Skip or Hide. A card goes when it is dealt with.
 function reviewContacts() {
   const D = directory(), L = D.map(c => ({ c, n: newFor(c) })).filter(x => x.n.any);
   const srcOf = (c, v) => { const d = c.docs.find(d => [...((d.found || {}).p || []).map(Con.fmtPhone), ...((d.found || {}).e || [])].includes(v)); return d ? d.title : ''; };
-  const w1 = c => c.key.split(' ')[0], twin = c => c.saved || w1(c).length < 4 ? null : D.find(o => o !== c && w1(o) === w1(c) && o.saved) || D.find(o => o !== c && w1(o) === w1(c) && o.docs.length > c.docs.length);
-  modal(`<h2>Contacts found in the documents</h2><p>These were read from the documents and are not in Contacts yet. Tick what you want to keep, then Import. Under each company the first person ticked becomes the main contact (unless it already has one) and the rest are kept as other contacts. Anything left unticked in a company you import from is not offered again.</p>
-  <p class="small"><a href="#" id="rvAll">Tick all</a> · <a href="#" id="rvNone">Untick all</a> · ${L.length} compan${L.length === 1 ? 'y' : 'ies'}${scan.on ? ' · still reading documents, so more may appear' : ''}</p>
-  ${L.map(({ c, n }) => { const sv = c.saved || {}, tw = twin(c);
-    return `<div class="crv" data-ck="${esc(c.key)}"><div><b>${esc(c.company)}</b> ${c.saved ? '<span class="st st-ok">In Contacts</span>' : '<span class="st st-grey">New company</span>'} <span class="muted small">${esc(sv.trade || c.work || 'no elements linked yet')} · ${c.docs.length} document${c.docs.length === 1 ? '' : 's'}${sv.name ? ' · main contact now: ' + esc(sv.name) : ''}</span></div>
-    ${tw ? `<p class="note">Looks like the same company as <b>${esc(tw.company)}</b>. <a href="#" data-mg="${esc(c.key)}" data-to="${esc(tw.company)}">Merge into it</a></p>` : ''}
-    ${n.ppl.map((P, i) => `<label class="opt"><input type="checkbox" data-rp="${i}" ${i === 0 && c.best === P ? 'checked' : ''}> <span><b>${esc(P.n)}</b>${P.r ? ', ' + esc(P.r) : ''} <span class="muted small">${esc([P.m, P.p, P.e].filter(Boolean).join(' · '))}<br>Named in ${P.docs} document${P.docs === 1 ? '' : 's'}: ${esc(P.src.join('; '))}${P.docs > P.src.length ? ' and others' : ''}</span></span></label>`).join('')}
-    ${n.gp || n.ge ? `<label class="opt"><input type="checkbox" data-rg="1" checked> <span>General line: <b>${esc([n.gp, n.ge].filter(Boolean).join(' · '))}</b> <span class="muted small"><br>From: ${esc(srcOf(c, n.gp || n.ge))}</span></span></label>` : ''}
-    <p class="small"><a href="#" data-no="${esc(c.key)}">None of these: do not offer them again</a></p></div>`; }).join('') || '<p class="muted">Nothing new to review.</p>'}
-  <div class="act"><button id="rvX">Close</button><button class="go" id="rvGo">Import ticked</button></div>`, true);
-  const all = on => document.querySelectorAll('.crv input[type=checkbox]').forEach(x => x.checked = on);
-  $('rvAll').onclick = e => { e.preventDefault(); all(true); }; $('rvNone').onclick = e => { e.preventDefault(); all(false); };
-  $('rvX').onclick = () => { closeModal(); render(); };
-  document.querySelectorAll('[data-mg]').forEach(a => a.onclick = async e => { e.preventDefault(); if (await setRule('same', D.find(c => c.key === a.dataset.mg), a.dataset.to)) reviewContacts(); });
-  const run = async only => {
-    const dir = (S.project.directory || []).slice(), R = S.project.contactRules || {}, seen = { ...(R.seen || {}) }; let nc = 0, np = 0;
-    for (const { c, n } of L) { const box = document.querySelector(`.crv[data-ck="${CSS.escape(c.key)}"]`); if (!box || (only && only !== c.key)) continue;
-      const pick = only ? [] : [...box.querySelectorAll('[data-rp]:checked')].map(x => n.ppl[+x.dataset.rp]), gen = !only && box.querySelector('[data-rg]:checked'); if (!only && !pick.length && !gen) continue;
-      seen[c.key] = [...new Set([...(seen[c.key] || []), ...n.ppl.map(P => tok(P.n)), tok(n.gp), tok(n.ge)].filter(Boolean))].slice(-80);
-      if (only) continue;
-      const i = dir.findIndex(x => coKey(x.company) === c.key), sv = i > -1 ? { ...dir[i] } : { id: uid(), company: c.company, role: 'Subcontractor', audience: 'FM', trade: c.work || '', assetIds: c.assets.map(a => a.id), from: 'documents' };
-      sv.people = (sv.people || []).slice();
-      for (const P of pick) { np++; if (!sv.name) { sv.name = P.n; sv.phone = sv.phone || P.m || P.p || ''; sv.email = sv.email || P.e || ''; if (P.m && P.p && sv.phone === P.m) sv.notes = [sv.notes, 'Landline ' + P.p].filter(Boolean).join('. '); if (P.r) sv.notes = [sv.notes, P.r].filter(Boolean).join('. '); }
-        else { const o = { n: P.n }; ['r', 'p', 'm', 'e'].forEach(k => { if (P[k]) o[k] = P[k]; }); sv.people.push(o); } }
-      if (gen) { sv.phone = sv.phone || n.gp || ''; sv.email = sv.email || n.ge || ''; }
-      sv.updated = nowISO(); if (i > -1) dir[i] = sv; else dir.push(sv); nc++; }
-    try { const rules = { ...R, seen }, clean = JSON.parse(JSON.stringify(dir)); await S.store.updateProject(S.project.id, { directory: clean, contactRules: rules }); S.project.directory = clean; S.project.contactRules = rules; return [nc, np]; }
-    catch (e) { toast('Could not save: ' + (e.code || e.message), 8000); return null; }
+  const sq = c => c.key.replace(/\s+/g, ''), w1 = c => c.key.split(' ')[0], FREE = /^(gmail|xtra|outlook|hotmail|yahoo|icloud|live|msn|slingshot|orcon|vodafone|spark)$/;
+  // which company this more likely is: the email address belongs to another company on the list, or the names nearly match
+  const guess = (c, n) => {
+    for (const e of [...n.ppl.map(P => P.e), n.ge].filter(Boolean)) { const b = String(e.split('@')[1] || '').split('.')[0].replace(/[^a-z0-9]/g, ''); if (b.length < 5 || FREE.test(b) || sq(c).startsWith(b) || b.startsWith(sq(c))) continue;
+      const o = D.find(o => o !== c && (sq(o).startsWith(b) || (sq(o).length >= 5 && b.startsWith(sq(o))))); if (o) return { o, why: `The email address (${e.split('@')[1]}) suggests this is` }; }
+    if (c.saved || w1(c).length < 4) return null;
+    const o = D.find(o => o !== c && w1(o) === w1(c) && o.saved) || D.find(o => o !== c && w1(o) === w1(c) && o.docs.length > c.docs.length); return o ? { o, why: 'The name suggests this is the same company as' } : null;
   };
-  document.querySelectorAll('[data-no]').forEach(a => a.onclick = async e => { e.preventDefault(); if (await run(a.dataset.no)) reviewContacts(); });
-  $('rvGo').onclick = async () => { $('rvGo').disabled = true; const r = await run(); if (!r) { $('rvGo').disabled = false; return; } closeModal(); toast(r[0] ? `${r[0]} compan${r[0] === 1 ? 'y' : 'ies'} updated, ${r[1]} ${r[1] === 1 ? 'person' : 'people'} added` : 'Nothing was ticked', 5000); render(); };
+  const others = D.slice().sort((a, b) => a.company.localeCompare(b.company));
+  modal(`<h2>Contacts found in the documents</h2>
+  <p>Work down the list one company at a time. Check <b>File under</b> is the right company, correct any detail in the boxes, then choose <b>Add to Contacts</b>, <b>Skip</b> or <b>Not a company</b>. Each one leaves the list when it is dealt with.</p>
+  <div class="crvtop"><input id="rvQ" placeholder="Find a company in this list…"><b id="rvN"></b></div>
+  ${scan.on ? '<p class="note">Documents are still being read, so more may appear later.</p>' : ''}
+  ${L.map(({ c, n }) => { const sv = c.saved || {}, g = guess(c, n);
+    return `<div class="crv" data-ck="${esc(c.key)}"><div class="crvh"><b>${esc(c.company)}</b> ${c.saved ? '<span class="st st-ok">In Contacts</span>' : '<span class="st st-grey">Not in Contacts yet</span>'} <span class="muted small">${esc(sv.trade || c.work || 'no elements linked yet')} · ${c.docs.length} document${c.docs.length === 1 ? '' : 's'}</span></div>
+    ${g ? `<p class="note">${esc(g.why)} <b>${esc(g.o.company)}</b>. <a href="#" data-sg="${esc(g.o.company)}">File it there</a></p>` : ''}
+    <label class="f crvto">File under<select data-to><option value="">${esc(c.company)}${c.saved ? '' : ' (add as a new company)'}</option>${others.filter(o => o !== c).map(o => `<option>${esc(o.company)}</option>`).join('')}</select></label><p class="muted small" data-what></p>
+    <div class="crvr crvk"><span></span><span>Name</span><span>Phone</span><span>Email</span></div>
+    ${n.ppl.map((P, i) => `<div class="crvr" data-i="${i}"><input type="checkbox" ${i === 0 && c.best === P ? 'checked' : ''}><input data-f="n" value="${esc(P.n)}" placeholder="Name"><input data-f="p" value="${esc(P.m || P.p || '')}" placeholder="Phone"><input data-f="e" value="${esc(P.e || '')}" placeholder="Email"><small>${P.r ? esc(P.r) + ' · ' : ''}Named in ${P.docs} document${P.docs === 1 ? '' : 's'}: ${esc(P.src.join('; '))}${P.docs > P.src.length ? ' and others' : ''}</small></div>`).join('')}
+    ${n.gp || n.ge ? `<div class="crvr" data-g="1"><input type="checkbox" checked><span class="crvg">General line</span><input data-f="p" value="${esc(n.gp)}" placeholder="Phone"><input data-f="e" value="${esc(n.ge)}" placeholder="Email"><small>From: ${esc(srcOf(c, n.gp || n.ge))}</small></div>` : ''}
+    <div class="crva"><button class="btn2 go" data-add>Add to Contacts</button><button class="btn2" data-skip title="Leaves Contacts as it is and does not offer these details again">Skip</button>${c.saved ? '' : '<button class="btn2" data-hide title="For a row that is a document title, not a company. Hides it from Contacts.">Not a company</button>'}</div></div>`; }).join('') || '<p class="muted">Nothing new to review.</p>'}
+  <div class="act"><button id="rvX">Close</button><button id="rvGo" title="Adds every company still on the list, using what is ticked on each">Add all that are ticked</button></div>`, true);
+  const boxOf = k => document.querySelector(`.crv[data-ck="${CSS.escape(k)}"]`), left = () => document.querySelectorAll('.crv').length;
+  const count = () => { const n = left(); $('rvN').textContent = n + ' to review'; if (!n) { closeModal(); toast('All reviewed'); render(); } };
+  const rulesCopy = () => { const R = S.project.contactRules || {}; return { same: { ...(R.same || {}) }, skip: [...(R.skip || [])], seen: { ...(R.seen || {}) }, names: { ...(R.names || {}) } }; };
+  const markSeen = (rules, key, n) => { rules.seen[key] = [...new Set([...(rules.seen[key] || []), ...n.ppl.map(P => tok(P.n)), tok(n.gp), tok(n.ge)].filter(Boolean))].slice(-80); };
+  const commit = async (dir, rules) => { try { const clean = JSON.parse(JSON.stringify(dir)); await S.store.updateProject(S.project.id, { directory: clean, contactRules: rules }); S.project.directory = clean; S.project.contactRules = rules; return true; } catch (e) { toast('Could not save: ' + (e.code || e.message), 8000); return false; } };
+  // says in plain words what Add will do for this card
+  const what = box => { const x = L.find(x => x.c.key === box.dataset.ck), to = box.querySelector('[data-to]').value, t = to ? D.find(o => o.company === to) : x.c, sv = (t && t.saved) || {};
+    box.querySelector('[data-what]').textContent = (to ? `${x.c.company} will count as ${to} from now on (its documents too). ` : '') + (!x.n.ppl.length ? '' : sv.name ? `Main contact stays ${sv.name}; people ticked here are added as other contacts.` : 'The first person ticked becomes the main contact.') + (sv.phone || sv.email ? ' A general line only fills a blank phone or email.' : ''); };
+  // put one card's ticked rows into the directory copy; returns people added, or -1 when something needs fixing first
+  const apply = (x, box, dir, rules) => {
+    const { c, n } = x, to = box.querySelector('[data-to]').value, t = to ? D.find(o => o.company === to) : c; if (!t) return -1;
+    const rows = [...box.querySelectorAll('.crvr:not(.crvk)')].filter(r => r.querySelector('input[type=checkbox]').checked).map(r => ({ r, gen: r.dataset.g === '1', P0: r.dataset.g === '1' ? null : n.ppl[+r.dataset.i], n: r.dataset.g === '1' ? '' : r.querySelector('[data-f="n"]').value.replace(/\s+/g, ' ').trim(), p: r.querySelector('[data-f="p"]').value.trim(), e: r.querySelector('[data-f="e"]').value.trim().toLowerCase() }));
+    if (!rows.length) return 0;
+    const bad = rows.find(q => !q.gen && !q.n); if (bad) { bad.r.querySelector('[data-f="n"]').focus(); toast('Type the person\'s name, or untick that line'); return -1; }
+    if (to) { rules.same[c.key] = to; rules.names[c.key] = c.company; }
+    const i = dir.findIndex(q => coKey(q.company) === t.key), sv = i > -1 ? { ...dir[i] } : { id: uid(), company: t.company, role: 'Subcontractor', audience: 'FM', trade: t.work || '', assetIds: t.assets.map(a => a.id), from: 'documents' };
+    sv.people = (sv.people || []).slice(); const have = new Set([sv.name, ...sv.people.map(q => q.n)].filter(Boolean).map(tok)); let np = 0;
+    for (const q of rows) {
+      if (q.gen) { sv.phone = sv.phone || q.p; sv.email = sv.email || q.e; continue; }
+      if (have.has(tok(q.n))) continue; have.add(tok(q.n)); np++;
+      const role = (q.P0 && q.P0.r) || '', land = q.P0 && q.P0.m && q.P0.p && q.p === q.P0.m ? q.P0.p : '';
+      if (!sv.name) { sv.name = q.n; sv.phone = sv.phone || q.p; sv.email = sv.email || q.e; sv.notes = [sv.notes, role, land ? 'Landline ' + land : ''].filter(Boolean).join('. '); }
+      else { const o = { n: q.n }; if (role) o.r = role; if (q.p) o[Con.isMobile(q.p) ? 'm' : 'p'] = q.p; if (land) o.p = land; if (q.e) o.e = q.e; sv.people.push(o); } }
+    sv.updated = nowISO(); if (i > -1) dir[i] = sv; else dir.push(sv);
+    markSeen(rules, c.key, n); if (to) markSeen(rules, t.key, n);
+    return np;
+  };
+  document.querySelectorAll('.crv').forEach(box => { const x = L.find(x => x.c.key === box.dataset.ck), sel = box.querySelector('[data-to]'); what(box); sel.onchange = () => what(box);
+    const sg = box.querySelector('[data-sg]'); if (sg) sg.onclick = e => { e.preventDefault(); sel.value = sg.dataset.sg; what(box); sg.closest('.note').remove(); };
+    box.querySelectorAll('.crvr input:not([type=checkbox])').forEach(i => i.oninput = () => { i.closest('.crvr').querySelector('input[type=checkbox]').checked = true; });
+    box.querySelector('[data-add]').onclick = async () => { const dir = (S.project.directory || []).slice(), rules = rulesCopy(), np = apply(x, box, dir, rules); if (np < 0) return; if (!box.querySelector('.crvr:not(.crvk) input[type=checkbox]:checked')) { toast('Tick at least one line, or choose Skip'); return; }
+      const to = sel.value || x.c.company; if (await commit(dir, rules)) { box.remove(); toast(`Added to ${to}`); count(); } };
+    box.querySelector('[data-skip]').onclick = async () => { const rules = rulesCopy(); markSeen(rules, x.c.key, x.n); if (await commit(S.project.directory || [], rules)) { box.remove(); count(); } };
+    const hd = box.querySelector('[data-hide]'); if (hd) hd.onclick = async () => { const rules = rulesCopy(); if (!rules.skip.includes(x.c.key)) rules.skip.push(x.c.key); rules.names[x.c.key] = x.c.company; if (await commit(S.project.directory || [], rules)) { box.remove(); toast(`${x.c.company} hidden. Restore it from "merged or hidden" on the Contacts screen.`, 5000); count(); } };
+  });
+  $('rvQ').oninput = () => { const q = $('rvQ').value.trim().toLowerCase(); document.querySelectorAll('.crv').forEach(b => { b.style.display = !q || b.innerText.toLowerCase().includes(q) || [...b.querySelectorAll('.crvr input:not([type=checkbox])')].some(i => i.value.toLowerCase().includes(q)) ? '' : 'none'; }); };
+  $('rvX').onclick = () => { closeModal(); render(); };
+  $('rvGo').onclick = async () => { const dir = (S.project.directory || []).slice(), rules = rulesCopy(), done = []; let np = 0;
+    for (const x of L) { const box = boxOf(x.c.key); if (!box || box.style.display === 'none' || !box.querySelector('.crvr:not(.crvk) input[type=checkbox]:checked')) continue; const k = apply(x, box, dir, rules); if (k < 0) return; np += k; done.push(box); }
+    if (!done.length) { toast('Nothing is ticked'); return; }
+    $('rvGo').disabled = true; if (await commit(dir, rules)) { done.forEach(b => b.remove()); toast(`${done.length} compan${done.length === 1 ? 'y' : 'ies'} added or updated, ${np} ${np === 1 ? 'person' : 'people'}`, 5000); count(); } $('rvGo').disabled = false; };
+  count();
 }
 const scan = { on: false, n: 0, of: 0, stopped: false };
 async function readContacts(quiet) {

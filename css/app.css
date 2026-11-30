@@ -825,3 +825,10 @@ tr.mlrev td{background:#f0f9f3}tr.mlrev td.mlck{border-left:3px solid #2e9b5f}.m
 .tcrow{display:flex;gap:8px}.tcrow .tcstop{flex:2}.tcpause{flex:1;padding:14px;border:0;border-radius:8px;background:#e67e00;color:#fff;font-weight:700;font-size:16px;margin:4px 0 8px}
 .tcneed{border-color:#d93025!important;box-shadow:0 0 0 3px rgba(217,48,37,.2)}
 .kalts{margin:6px 0 4px}.kalts div{margin:4px 0}.kalt{padding:3px 9px;font-size:12.5px;margin:2px 4px 2px 0}
+.crvtop{display:flex;gap:12px;align-items:center;margin:6px 0 4px}.crvtop input{flex:1}
+.crv{padding:14px 0 12px}.crvh{margin-bottom:6px}.crvto{max-width:520px}.crvto select{width:100%}
+.crvr{display:grid;grid-template-columns:22px 1.1fr 150px 1.5fr;gap:6px 8px;align-items:center;margin:6px 0}.crvr small{grid-column:2/-1;color:#667;margin-top:-2px}.crvr input:not([type=checkbox]){width:100%;min-width:0}
+.crvk{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#667;margin:8px 0 0}.crvg{font-weight:600}
+.crva{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+@media (max-width:640px){.crvr{grid-template-columns:22px 1fr}.crvr input[data-f=p],.crvr input[data-f=e],.crvr small{grid-column:2}.crvk{display:none}}
+.crvr input:not([type=checkbox]){padding:7px 9px;border:1px solid #cfd5dc;border-radius:6px}.crvtop input{padding:8px 10px;border:1px solid #cfd5dc;border-radius:6px}
