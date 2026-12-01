@@ -65,9 +65,11 @@ export function mspdiActs(xml) {
   const d = new DOMParser().parseFromString(xml, 'application/xml'); if (d.getElementsByTagName('parsererror').length) throw new Error('the XML could not be read');
   const kid = (e, n) => [...e.children].find(c => c.localName === n), g = (e, n) => { const c = kid(e, n); return c ? c.textContent.trim() : ''; };
   const root = d.documentElement, issued = (g(root, 'StatusDate') || g(root, 'LastSaved') || g(root, 'CurrentDate') || '').slice(0, 10);
+  const stack = [];
   const acts = [...d.getElementsByTagNameNS('*', 'Task')].filter(t => t.parentElement && t.parentElement.localName === 'Tasks' && g(t, 'OutlineLevel') !== '0' && g(t, 'IsNull') !== '1').map(t => {
     const bl = [...t.children].filter(c => c.localName === 'Baseline').find(b => g(b, 'Number') === '0');
-    return { n: g(t, 'Name'), id: g(t, 'ID') || g(t, 'UID'), s: g(t, 'Start').slice(0, 10), f: g(t, 'Finish').slice(0, 10), crit: g(t, 'Critical') === '1', pct: g(t, 'PercentComplete') !== '' ? +g(t, 'PercentComplete') : null, bf: bl ? g(bl, 'Finish').slice(0, 10) : '', sum: g(t, 'Summary') === '1' };
+    const lvl = +g(t, 'OutlineLevel') || 1, grp = stack.slice(1, lvl).filter(Boolean).slice(-2).join(' › '); if (g(t, 'Summary') === '1') { stack.length = lvl; stack[lvl] = g(t, 'Name'); }
+    return { g: grp, n: g(t, 'Name'), id: g(t, 'ID') || g(t, 'UID'), s: g(t, 'Start').slice(0, 10), f: g(t, 'Finish').slice(0, 10), crit: g(t, 'Critical') === '1', pct: g(t, 'PercentComplete') !== '' ? +g(t, 'PercentComplete') : null, bf: bl ? g(bl, 'Finish').slice(0, 10) : '', sum: g(t, 'Summary') === '1' };
   }).filter(a => a.n && /^\d{4}-\d{2}-\d{2}$/.test(a.f));
   return { acts, issued };
 }
@@ -91,13 +93,17 @@ export function progView() {
   const D = of('delay'), ev = n => D.filter(d => d.activity && n.toLowerCase().includes(String(d.activity).toLowerCase())).map(d => d.ref).join(', ');
   const behind = c ? progBehind(c) : [], noBase = c && (c.acts || []).length && (c.acts || []).filter(a => a.bf).length < (c.acts || []).length / 2;
   const opt = (sel) => P.map(p => `<option value="${esc(p.id)}" ${sel && p.id === sel.id ? 'selected' : ''}>${esc(p.name)} (${esc(nzDate(p.issued))})${p.baseline ? ' · baseline' : ''}</option>`).join('');
-  body(`<div class="fbar">${P.length > 1 ? `<span class="muted small">Compare</span><select id="pB">${opt(b)}</select><span class="muted small">with</span><select id="pC">${opt(c)}</select><select id="cShow"><option value="open">Moved or new</option><option value="all" ${F.show === 'all' ? 'selected' : ''}>All activities</option></select><label class="small"><input type="checkbox" id="pCrit" ${F.q ? 'checked' : ''}> Critical only</label>` : ''}<span style="flex:1"></span><button class="btn2 go" id="pImp">⬆ Programme (Microsoft Project XML, Excel or CSV)</button><input type="file" id="pFile" accept=".xml,.xlsx,.xls,.csv,.mpp" hidden></div>
+  body(`<div class="fbar">${P.length > 1 ? `<span class="muted small">Compare</span><select id="pB">${opt(b)}</select><span class="muted small">with</span><select id="pC">${opt(c)}</select><select id="cShow"><option value="open">Moved or new</option><option value="all" ${F.show === 'all' ? 'selected' : ''}>All activities</option></select><label class="small"><input type="checkbox" id="pCrit" ${F.q ? 'checked' : ''}> Critical only</label>` : ''}${P.length ? '<button class="btn2 go" id="pWalk">Site walk</button>' : ''}<span style="flex:1"></span><button class="btn2" id="pImp">⬆ Programme (Microsoft Project XML, Excel or CSV)</button><input type="file" id="pFile" accept=".xml,.xlsx,.xls,.csv,.mpp" hidden></div>
     ${P.length ? `<table class="ftable cscore"><tr><th>Programme</th><th>Issued</th><th>Activities</th><th>Last finish</th><th></th></tr>${P.map(p => `<tr class="click" data-pid="${esc(p.id)}"><td><b>${esc(p.name)}</b>${p.baseline ? ' ' + st('Baseline', 'info') : ''}</td><td>${esc(nzDate(p.issued))}</td><td>${(p.acts || []).length}</td><td>${esc(nzDate(lastFinish(p)))}</td><td class="muted small">Open to rename, set as baseline or delete</td></tr>`).join('')}</table>` : ''}
     ${rows.length && rows.some(r => (r.slip || 0) !== 0 || r.isNew) ? `<p class="muted small">${rows.filter(r => r.slip > 0).length} activities finish later than in "${esc(b.name)}", ${rows.filter(r => r.slip < 0).length} earlier, ${rows.filter(r => r.isNew).length} new. Last finish moved ${W(gap(lastFinish(b), lastFinish(c)))}${rows.some(r => r.crit) ? '' : '. The export carries no critical path column, so the critical test cannot be run from it'}.</p>
       <table class="ftable"><tr><th>Activity</th><th>Finish was</th><th>Finish now</th><th>Moved</th><th>Delay events</th></tr>${show.slice(0, 250).map(r => `<tr><td>${esc(r.n)}${r.crit ? ' ' + st('Critical', 'bad') : ''}${r.pct != null ? ` <span class="muted small">${r.pct}%</span>` : ''}</td><td>${r.was ? esc(nzDate(r.was)) : '<span class="muted">New</span>'}</td><td>${esc(nzDate(r.now))}</td><td>${r.slip == null ? '' : r.slip > 0 ? st('+' + r.slip + ' WD', r.crit ? 'bad' : 'warn') : r.slip < 0 ? st(r.slip + ' WD', 'ok') : 'None'}</td><td>${esc(ev(r.n))}</td></tr>`).join('')}</table>`
     : P.length > 1 && b !== c ? `<div class="empty2" style="margin-bottom:10px">No finish date differs between "${esc(b.name)}" and "${esc(c.name)}": ${(c.acts || []).length} activities, none moved. If progress has slipped, the programme has been updated for percentage complete only and has not been rescheduled.</div>` : `<div class="empty2">${P.length === 1 ? 'One programme loaded. Bring in the next issue to see what has moved.' : P.length ? '' : 'No programme loaded. Ask the contractor to issue each programme as a Microsoft Project XML file as well as the .mpp (in Project: File, Save As, XML Format). It carries every activity, the critical flag, % complete and the baseline. An Excel or CSV task table (ID, Name, Start, Finish, % Complete, Critical) also works. Load the contract programme first and mark it as the baseline, then each tracked programme as it is issued.'}</div>`}`);
   if (c && (behind.length || noBase)) $('cBody').insertAdjacentHTML('beforeend', `<h3 class="sec">"${esc(c.name)}" against its own dates</h3>${noBase ? `<p class="muted small">${(c.acts || []).filter(a => a.bf).length} of ${(c.acts || []).length} activities carry a baseline finish, so the file does not show a comparison with the baseline.</p>` : ''}${behind.length ? `<p class="muted small">${behind.length} activities were due to finish before the programme was issued (${esc(nzDate(c.issued))}) and are not complete${behind.some(a => a.crit) ? `, ${behind.filter(a => a.crit).length} of them on the critical path` : ', none of them marked critical'}.</p><table class="ftable"><tr><th>Activity</th><th>Programme finish</th><th>Complete</th><th>Past its date</th></tr>${behind.slice(0, 150).map(a => `<tr><td>${esc(a.n)}${a.crit ? ' ' + st('Critical', 'bad') : ''}</td><td>${esc(nzDate(a.f))}</td><td>${a.pct}%</td><td>${st(a.late + ' WD', a.late > 20 ? 'bad' : 'warn')}</td></tr>`).join('')}</table>` : ''}`);
   if ($('pB')) { $('pB').onchange = e => { F.pb = e.target.value; view(); }; $('pC').onchange = e => { F.pc = e.target.value; view(); }; $('cShow').onchange = e => { F.show = e.target.value; view(); }; $('pCrit').onchange = e => { F.q = e.target.checked ? '1' : ''; view(); }; }
+  if ($('pWalk')) $('pWalk').onclick = () => walkStart(c && c.id);
+  const WL = of('walk').sort((x, y) => String(y.line).localeCompare(String(x.line)));
+  if (WL.length) { $('cBody').insertAdjacentHTML('beforeend', `<h3 class="sec">Site walks</h3><table class="ftable" style="max-width:820px"><tr><th>Line at</th><th>Programme</th><th>Assessed</th><th>Behind</th></tr>${WL.map(w => { const pr = P.find(x => x.id === w.prog), R = pr ? wkRows(pr, w.line) : [], M = R.map(r => wkStat(r, (w.marks || {})[r.k])).filter(Boolean); return `<tr class="click" data-wk="${esc(w.id)}"><td><b>${esc(nzDate(w.line))}</b></td><td>${esc(w.progName || '')}</td><td>${M.length}</td><td>${M.filter(x => x.behind).length ? st(M.filter(x => x.behind).length + ' behind', 'bad') : st('None', 'ok')}</td></tr>`; }).join('')}</table>`);
+    document.querySelectorAll('[data-wk]').forEach(r => r.onclick = () => { const w = WL.find(x => x.id === r.dataset.wk); WK.line = w.line; walkStart(w.prog); }); }
   $('pImp').onclick = () => $('pFile').click(); $('pFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importProg(f); };
   document.querySelectorAll('[data-pid]').forEach(r => r.onclick = () => editProg(all().find(x => x.id === r.dataset.pid)));
 }
@@ -114,6 +120,96 @@ async function importProg(file) {
 function editProg(p, isNew) {
   const spec = [{ k: 'name', l: 'Programme name', full: true }, { k: 'issued', l: 'Date issued by the contractor', t: 'date' }, { k: 'baseline', l: 'This is the contract (baseline) programme', t: 'chk' }];
   editor(isNew ? `New programme: ${p.acts.length} activities` : p.name, spec, p, isNew, `<p class="muted small">${p.acts.length} activities, last finish ${esc(nzDate(lastFinish(p)))}.</p>`, n => { if (!n.issued) { toast('Give the date it was issued'); return null; } if (n.baseline) of('prog').filter(x => x.baseline && x.id !== n.id).forEach(x => save({ ...x, baseline: false })); return n; }, 'programme');
+}
+
+/* ---------------------------------------------------------------- site walk: your own assessment against today's line */
+// One screen for the phone. Each activity on today's line gets a tap (0, 25, 50, 75, Done) and an optional note.
+// "Should be" is the share of the activity's Working Days gone by the start of the line date. Kept as one item per programme and day.
+const WK = { on: false, pid: '', line: '', id: '', marks: {}, prev: {}, prevOn: '', R: [], f: 'line', crit: false, todo: false, q: '', t: 0 };
+const wkKey = (a, i) => String(a.id != null && a.id !== '' ? a.id : 'i' + i), wkLs = id => 'rs-walk-' + S.project.id + '-' + id;
+const dayAdd = (iso, n) => { const x = new Date(iso + 'T00:00'); x.setDate(x.getDate() + n); return isoOf(x); };
+export function wkRows(p, line) {
+  const A = p.acts || [], c = wdc(), lo = A.reduce((m, a) => a.s && a.s < m ? a.s : m, line), hi = [lastFinish(p), line].sort().pop(), cum = {}; let n = 0; cum[dayAdd(lo, -1)] = 0;
+  for (let i = lo; i <= hi; i = dayAdd(i, 1)) { if (isWD(i, c)) n++; cum[i] = n; }
+  const cnt = (a, b) => b < a ? 0 : (cum[b] == null ? n : cum[b]) - (cum[dayAdd(a, -1)] || 0), y = dayAdd(line, -1), in4 = dayAdd(line, 28);   // Working Days from a to b inclusive
+  return A.map((a, i) => ({ a, i })).filter(x => !x.a.sum && x.a.f).map(({ a, i }) => { const s = a.s || a.f, dur = Math.max(1, cnt(s, a.f)), exp = a.f < line ? 100 : s >= line ? 0 : Math.min(99, Math.round(100 * cnt(s, y) / dur));
+    return { k: wkKey(a, i), a, s, dur, exp, past: a.f < line ? Math.max(0, cnt(a.f, y) - cnt(a.f, a.f)) : 0, b: (a.pct || 0) >= 100 ? 'rep' : a.f < line ? 'due' : s <= line ? 'now' : s <= in4 ? 'next' : 'later' }; });
+}
+export function wkStat(r, m) {
+  if (!m || m.p == null) return null; const p = +m.p, a = r.a, over = a.pct != null && a.pct - p >= 15; let cls = 'ok', txt;
+  if (p >= 100) txt = r.exp < 100 ? 'Complete, ahead of the line' : 'Complete';
+  else if (r.exp >= 100) { cls = 'bad'; txt = `Late: due ${nzDate(a.f)}, ${W(r.past)} ago`; }
+  else if (r.exp - p >= 13) { cls = 'warn'; txt = `Behind the line by about ${W(Math.max(1, Math.round((r.exp - p) / 100 * r.dur)))} (should be ${r.exp}%)`; }
+  else if (r.exp === 0 && p === 0) txt = 'Not started, as planned';
+  else txt = `${p - r.exp >= 13 ? 'Ahead of the line' : 'On the line'} (should be ${r.exp}%)`;
+  return { cls, txt, over, behind: cls !== 'ok' };
+}
+const wkOnLine = r => r.b === 'due' || r.b === 'now';
+export function walkStart(pid) { WK.on = true; if (pid) WK.pid = pid; WK.line = WK.line || today(); WK.id = ''; walkView(); }
+// Called first by view(): while the walk is on screen the page is left alone, so a save coming back does not redraw it under your thumb.
+export function walkGuard() { if (!WK.on) return false; if (!$('swRoot')) walkView(); return true; }
+function wkCard(r, showG) {
+  const m = WK.marks[r.k], s = wkStat(r, m), a = r.a, pm = WK.prev[r.k];
+  return `<div class="swc ${s ? 'sw-' + s.cls : ''}" data-k="${esc(r.k)}">${showG && a.g ? `<div class="swg2">${esc(a.g)}</div>` : ''}<div class="swn"><b>${esc(a.n)}</b>${a.crit ? ' ' + st('Critical', 'bad') : ''}</div>
+    <div class="muted small">${esc(nzDate(r.s))}${r.s !== a.f ? ' to ' + esc(nzDate(a.f)) : ''} · ${W(r.dur)} · C3 reported ${a.pct == null ? 'nothing' : a.pct + '%'}${pm && pm.p != null ? ` · your last walk (${esc(nzDate(WK.prevOn))}) ${pm.p}%` : ''}</div>
+    <div class="small" style="margin-top:3px">${s ? st(s.txt, s.cls) + (s.over ? ' ' + st(`C3 reported ${a.pct}%, you ${m.p}%`, 'warn') : '') : r.b === 'due' ? st(`Should be finished: due ${nzDate(a.f)}, ${W(r.past)} ago`, 'grey') : r.b === 'now' ? st(`Should be about ${r.exp}% today`, 'grey') : r.b === 'rep' ? st('C3 reports this complete: tap to confirm or correct', 'grey') : st(`Starts ${nzDate(r.s)}`, 'grey')}</div>
+    <div class="swb">${[0, 25, 50, 75, 100].map(v => `<button data-p="${v}" class="${m && m.p === v ? 'on' : ''}">${v === 100 ? 'Done' : v + '%'}</button>`).join('')}</div>
+    <input class="swnote" placeholder="Note: what you saw" value="${esc((m && m.n) || '')}"></div>`;
+}
+function wkList() {
+  const q = WK.q.toLowerCase(), L = WK.R.filter(r => (WK.f === 'all' || (WK.f === 'line' ? wkOnLine(r) : r.b === WK.f)) && (!WK.crit || r.a.crit) && (!WK.todo || !(WK.marks[r.k] && WK.marks[r.k].p != null)) && (!q || (r.a.n + ' ' + (r.a.g || '')).toLowerCase().includes(q)));
+  if (WK.recent) L.sort((x, y) => String(y.a.f).localeCompare(String(x.a.f)));
+  let g = null; $('swList').innerHTML = L.length ? L.map(r => { const gg = r.a.g || ''; let h = ''; if (!WK.recent && gg !== g) { g = gg; h = `<div class="swg"><span>${esc(gg || 'General')}</span><button data-gd="${esc(gg)}">All done</button></div>`; } return h + wkCard(r, WK.recent); }).join('') : '<div class="empty2">Nothing in this view.</div>';
+  WK.L = L;
+}
+function wkCount() {
+  const M = WK.R.map(r => [r, wkStat(r, WK.marks[r.k])]).filter(x => x[1]), beh = M.filter(x => x[1].behind), cb = beh.filter(x => x[0].a.crit).length, ov = M.filter(x => x[1].over).length;
+  $('swCount').innerHTML = `<b>${M.filter(x => wkOnLine(x[0])).length} of ${WK.R.filter(wkOnLine).length}</b> on today's line assessed · ${beh.length ? st(beh.length + ' behind', 'bad') : st('None behind', 'ok')}${cb ? ' ' + st(cb + ' critical', 'bad') : ''}${ov ? ' ' + st(ov + ' over-reported', 'warn') : ''}`;
+}
+function wkSave() {
+  clearTimeout(WK.t); WK.t = 0; if (!WK.id) return; const pr = progs().find(x => x.id === WK.pid), el = $('swSaved');
+  if (!Object.keys(WK.marks).length && !all().find(x => x.id === WK.id)) return;
+  Promise.resolve(save({ id: WK.id, kind: 'walk', prog: WK.pid, progName: pr ? pr.name : '', line: WK.line, marks: WK.marks })).catch(e => toast('Could not save the walk: ' + e.message, 7000));
+  if (el) el.textContent = navigator.onLine === false ? 'Kept on this phone, will sync' : 'Saved';
+}
+function wkTouch() { wkCount(); try { localStorage.setItem(wkLs(WK.id), JSON.stringify(WK.marks)); } catch (e) {} if ($('swSaved')) $('swSaved').textContent = 'Saving…'; clearTimeout(WK.t); WK.t = setTimeout(wkSave, 1200); }
+export function walkText() {
+  const pr = progs().find(x => x.id === WK.pid) || {}, M = WK.R.map(r => ({ r, m: WK.marks[r.k], s: wkStat(r, WK.marks[r.k]) })), A = M.filter(x => x.s), on = WK.R.filter(wkOnLine);
+  const ln = x => `${x.r.a.crit ? '[CRITICAL] ' : ''}${x.r.a.g ? x.r.a.g + ': ' : ''}${x.r.a.n}. Planned ${nzDate(x.r.s)} to ${nzDate(x.r.a.f)}. Assessed ${x.m.p}%; ${x.s.txt.charAt(0).toLowerCase() + x.s.txt.slice(1)}. C3 reported ${x.r.a.pct == null ? 'nothing' : x.r.a.pct + '%'}.${x.m.n ? ' Note: ' + x.m.n : ''}`;
+  const sec = (t, L) => `${t} (${L.length})\n${L.length ? L.map((x, i) => `${i + 1}. ${ln(x)}`).join('\n') : 'None.'}`;
+  const late = A.filter(x => x.s.cls === 'bad'), beh = A.filter(x => x.s.cls === 'warn'), ok = A.filter(x => x.s.cls === 'ok'), ov = A.filter(x => x.s.over), notes = M.filter(x => !x.s && x.m && x.m.n);
+  return [`${S.project.name}: site walk, ${nzDate(WK.line)}`, `Programme: ${pr.name || ''} (issued ${nzDate(pr.issued)}). Line taken at the start of ${nzDate(WK.line)}. Assessed by ${S.user.email}.`,
+    `${on.length} activities sit on the line (should be finished or under way and not reported complete). ${A.filter(x => wkOnLine(x.r)).length} of them assessed. ${late.length} late, ${beh.length} behind, ${[...late, ...beh].filter(x => x.r.a.crit).length} of those critical.`, '',
+    sec('A. Late: planned finish has passed and the work is not complete', late), '', sec('B. Under way but behind the line', beh), '', sec('C. Reported by C3 ahead of what was seen on site', ov), '', sec('D. On or ahead of the line', ok),
+    ...(notes.length ? ['', `E. Notes without a percentage (${notes.length})\n` + notes.map((x, i) => `${i + 1}. ${x.r.a.n}: ${x.m.n}`).join('\n')] : []), '', `Not yet assessed on the line: ${on.length - A.filter(x => wkOnLine(x.r)).length}.`].join('\n');
+}
+export function walkView() {
+  const P = progs(), p = P.find(x => x.id === WK.pid) || P[P.length - 1];
+  if (!p) { WK.on = false; toast('Load a programme first (Time, Programme)', 6000); return view(); }
+  WK.pid = p.id; const line = WK.line || (WK.line = today()), id = `walk-${p.id}-${line}`;
+  if (WK.id !== id) { WK.id = id; const doc = all().find(x => x.id === id); WK.marks = JSON.parse(JSON.stringify((doc && doc.marks) || {}));
+    try { Object.entries(JSON.parse(localStorage.getItem(wkLs(id)) || '{}')).forEach(([k, m]) => { if (!WK.marks[k] || String(m.t || '') > String(WK.marks[k].t || '')) WK.marks[k] = m; }); } catch (e) {}
+    const pv = of('walk').filter(w => w.prog === p.id && w.line < line).sort((x, y) => String(y.line).localeCompare(String(x.line)))[0]; WK.prev = (pv && pv.marks) || {}; WK.prevOn = pv ? pv.line : ''; }
+  WK.R = wkRows(p, line); const n = b => WK.R.filter(r => r.b === b).length, chip = (k, l) => `<button data-f="${k}" class="${WK.f === k ? 'on' : ''}">${l}</button>`;
+  $('fmView').innerHTML = `<div id="swRoot"><div class="swtop"><div class="fbar" style="margin:0"><button class="btn2" id="swBack">‹ Contract</button><b style="flex:1;font-size:16px">Site walk</b><span id="swSaved" class="muted small"></span><button class="btn2 go" id="swSum">Summary</button></div>
+    <p class="muted small" style="margin:6px 0 2px">${P.length > 1 ? `<select id="swProg" style="max-width:100%">${P.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : esc(p.name)}, issued ${esc(nzDate(p.issued))}. Line at the start of <input type="date" id="swLine" value="${esc(line)}"></p>
+    <div id="swCount" class="small" style="margin:4px 0"></div>
+    <div class="swchips">${chip('line', `Today's line (${n('due') + n('now')})`)}${chip('due', `Should be finished (${n('due')})`)}${chip('now', `Under way (${n('now')})`)}${chip('next', `Next 4 weeks (${n('next')})`)}${chip('rep', `C3 says complete (${n('rep')})`)}${chip('all', `All (${WK.R.length})`)}</div>
+    <div class="swfind"><input type="search" id="swQ" placeholder="Find an activity or area…" value="${esc(WK.q)}"><label><input type="checkbox" id="swCrit" ${WK.crit ? 'checked' : ''}> Critical</label><label><input type="checkbox" id="swTodo" ${WK.todo ? 'checked' : ''}> To do</label><label><input type="checkbox" id="swRec" ${WK.recent ? 'checked' : ''}> Latest first</label></div></div><div id="swList"></div></div>`;
+  wkList(); wkCount();
+  $('swBack').onclick = () => { if (WK.t) wkSave(); WK.on = false; view(); };
+  $('swSum').onclick = () => outBox('Site walk ' + line, walkText(), 'Your assessment against the programme. Paste it into the PCG report, a meeting record or a letter. It is saved with the Contract section.');
+  $('swLine').onchange = e => { if (!e.target.value) return; if (WK.t) wkSave(); WK.line = e.target.value; WK.id = ''; walkView(); };
+  if ($('swProg')) $('swProg').onchange = e => { if (WK.t) wkSave(); WK.pid = e.target.value; WK.id = ''; walkView(); };
+  document.querySelectorAll('.swchips button').forEach(b => b.onclick = () => { WK.f = b.dataset.f; document.querySelectorAll('.swchips button').forEach(x => x.classList.toggle('on', x === b)); wkList(); $('fmView').scrollTop = 0; });
+  $('swQ').oninput = e => { WK.q = e.target.value; wkList(); }; $('swCrit').onchange = e => { WK.crit = e.target.checked; wkList(); }; $('swTodo').onchange = e => { WK.todo = e.target.checked; wkList(); }; $('swRec').onchange = e => { WK.recent = e.target.checked; wkList(); };
+  $('swList').onclick = e => { const gd = e.target.closest('button[data-gd]');
+    if (gd) { const G = (WK.L || []).filter(r => (r.a.g || '') === gd.dataset.gd && !(WK.marks[r.k] && WK.marks[r.k].p != null)); if (!G.length) return toast('Every activity in this group already has an assessment');
+      return confirmBox(`Mark ${G.length} unassessed ${G.length === 1 ? 'activity' : 'activities'} in "${gd.dataset.gd || 'General'}" as done?`, 'Mark as done').then(ok => { if (!ok) return; const t = new Date().toISOString(); G.forEach(r => { WK.marks[r.k] = { ...(WK.marks[r.k] || {}), p: 100, t }; }); wkList(); wkTouch(); }); }
+    const b = e.target.closest('button[data-p]'); if (!b) return; const card = b.closest('.swc'), k = card.dataset.k, v = +b.dataset.p, m = WK.marks[k] || {}, note = card.querySelector('.swnote').value.trim();
+    if (m.p === v) { if (note) WK.marks[k] = { n: note, p: null, t: new Date().toISOString() }; else delete WK.marks[k]; } else WK.marks[k] = { ...(note ? { n: note } : {}), p: v, t: new Date().toISOString() };
+    const r = WK.R.find(x => x.k === k); card.outerHTML = wkCard(r, WK.recent); wkTouch(); };
+  $('swList').oninput = e => { if (!e.target.classList.contains('swnote')) return; const k = e.target.closest('.swc').dataset.k, m = WK.marks[k] || { p: null }, v = e.target.value.trim(); if (v) WK.marks[k] = { ...m, n: v, t: new Date().toISOString() }; else if (m.p == null) delete WK.marks[k]; else { const { n: _n, ...rest } = m; WK.marks[k] = { ...rest, t: new Date().toISOString() }; } wkTouch(); };
 }
 
 /* ---------------------------------------------------------------- weather against the allowance */

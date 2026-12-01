@@ -100,6 +100,7 @@ export const st = (txt, cls) => `<span class="st st-${cls}">${esc(txt)}</span>`;
 export const goTab = t => { TAB = t; view(); };
 export function view() {
   if (!can.admin()) { $('fmView').innerHTML = '<div class="empty2">This section is for the contract administrator only.</div>'; return; }
+  if (X2.walkGuard()) return;
   const n = { time: of('time').filter(timeLive).length, info: of('info').filter(i => owedOpen(i) && infoState(i).left < 0).length, dec: of('decision').filter(decOpen).length, act: of('action').filter(actOpen).length, vpr: of('vpr').filter(X2.vprLive).length, obl: of('obl').filter(o => X2.oblState(o).bad).length };
   n.in = X2.inboxCount(); const G = groupOf(TAB), lab = k => (TABS.find(x => x[0] === k) || [k, k])[1], sum = g => g[2].reduce((a, k) => a + (n[k] || 0), 0); LAST[G[0]] = TAB;
   $('fmView').innerHTML = `<div class="fbar"><h2>Contract</h2><div class="ctabs cgroups">${GROUPS.map(g => `<button data-g="${g[0]}" class="${G === g ? 'on' : ''}">${g[1]}${sum(g) ? ` <b>${sum(g)}</b>` : ''}</button>`).join('')}</div></div>
@@ -129,11 +130,12 @@ function now() {
   const k = (b, s, t) => `<div class="kpi" data-go="${t}"><span>${s}</span><b>${b}</b></div>`;
   body(`${all().length <= 1 && !c.contractor ? '<div class="empty2" style="margin-bottom:12px"><b>Start in Set-up.</b> Enter the contract periods and rates, then bring in the RFI register and the PCG data file from the Information and Actions tabs.</div>' : ''}
     <div class="kpis">${k(T.length, `Live notices and claims${unq ? ` · ${unq} with no period claimed` : ''}`, 'time')}${k(ex.days ? ex.days + ' WD' : 'None', `Working Days claimed${ex.days ? ` · ${money(ex.ld)} LD relief · ${money(ex.cost)} time cost` : ''}`, 'time')}${k(`${late.length} of ${I.length}`, 'Open information items past the date required', 'info')}${k(D.filter(d => d.stage === 'Awaiting decision').length, 'Matters awaiting a decision', 'dec')}${k(D.filter(d => d.stage !== 'Awaiting decision').length, 'Decisions made, not yet confirmed on site', 'dec')}${k(`${A.filter(overdue).length} of ${A.length}`, 'Open actions overdue', 'act')}</div>
-    <div class="fbar"><h2 style="font-size:15px">Needs attention</h2><span style="flex:1"></span><button class="btn2 go" id="cBrief">Weekly client update</button><button class="btn2" id="cLet">Letters</button><button class="btn2" id="cChase">Chase list by consultant</button><button class="btn2" id="cPcg">PCG report section</button></div>
+    <div class="fbar"><h2 style="font-size:15px">Needs attention</h2><span style="flex:1"></span>${of('prog').length ? '<button class="btn2 go" id="cWalk">Site walk</button>' : ''}<button class="btn2 go" id="cBrief">Weekly client update</button><button class="btn2" id="cLet">Letters</button><button class="btn2" id="cChase">Chase list by consultant</button><button class="btn2" id="cPcg">PCG report section</button></div>
     ${R.length ? `<table class="ftable"><tr><th>Item</th><th>Position</th><th class="hm">With</th><th>Date</th></tr>${R.slice(0, F.allNow ? 200 : 12).map(r => `<tr class="click" data-id="${esc(r.id)}" data-tab="${r.tab}"><td><b>${esc(r.what.slice(0, 90))}</b></td><td>${st(r.cls === 'bad' ? 'Overdue' : r.cls === 'warn' ? 'Watch' : 'Running', r.cls)} ${esc(r.txt)}</td><td class="hm">${esc(r.who)}</td><td>${r.due ? esc(nzDate(r.due)) : ''}</td></tr>`).join('')}</table>${R.length > 12 ? `<p class="small"><a href="#" id="cMore">${F.allNow ? 'Show the first 12 only' : `Show all ${R.length}`}</a></p>` : ''}` : '<div class="empty2">Nothing is overdue or due within three Working Days.</div>'}`);
   document.querySelectorAll('.kpi[data-go]').forEach(x => x.onclick = () => { TAB = x.dataset.go; view(); });
   document.querySelectorAll('#cBody tr[data-id]').forEach(r => r.onclick = () => openItem(all().find(x => x.id === r.dataset.id)));
   if ($('cMore')) $('cMore').onclick = e => { e.preventDefault(); F.allNow = !F.allNow; view(); };
+  if ($('cWalk')) $('cWalk').onclick = () => X2.walkStart();
   X2.inboxNote();
   $('cLet').onclick = () => X2.letters();
   $('cBrief').onclick = () => outBox('Weekly client update', briefText(), 'Plain wording for the client. It carries no assessment notes. Check it, then copy it into your email.');
