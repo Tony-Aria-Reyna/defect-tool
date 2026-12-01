@@ -11,7 +11,7 @@ import { S } from './state.js';
 import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, download, loadScript } from './util.js';
 import { aiCall } from './ai.js';
 import * as FT from './filetext.js';
-import { isWD, isoOf } from './workdays.js';
+import { isWD, isoOf, addWD } from './workdays.js';
 import { COLL, all, of, cfg, save, nextRef, form, read, editor, body, st, outBox, plus, gap, money, W, wdc, rowClick, F, view, goTab, clocks, exposure, infoState, infoOpen, isOwed, needOf, dateOf, csvRows, chaseText, timeLive, costGround, actOpen, decOpen, STAGES, ACT_ST, TIME_TYPES, safeUrl } from './contract.js';
 
 const today = () => todayISO();
@@ -65,11 +65,14 @@ export function mspdiActs(xml) {
   const d = new DOMParser().parseFromString(xml, 'application/xml'); if (d.getElementsByTagName('parsererror').length) throw new Error('the XML could not be read');
   const kid = (e, n) => [...e.children].find(c => c.localName === n), g = (e, n) => { const c = kid(e, n); return c ? c.textContent.trim() : ''; };
   const root = d.documentElement, issued = (g(root, 'StatusDate') || g(root, 'LastSaved') || g(root, 'CurrentDate') || '').slice(0, 10);
-  const stack = [];
-  const acts = [...d.getElementsByTagNameNS('*', 'Task')].filter(t => t.parentElement && t.parentElement.localName === 'Tasks' && g(t, 'OutlineLevel') !== '0' && g(t, 'IsNull') !== '1').map(t => {
+  const stack = [], mpd = +g(root, 'MinutesPerDay') || 480, TT = [...d.getElementsByTagNameNS('*', 'Task')].filter(t => t.parentElement && t.parentElement.localName === 'Tasks' && g(t, 'OutlineLevel') !== '0' && g(t, 'IsNull') !== '1');
+  const idOf = t => g(t, 'ID') || g(t, 'UID'), byUid = {}; TT.forEach(t => { byUid[g(t, 'UID')] = idOf(t); });
+  const acts = TT.map(t => {
     const bl = [...t.children].filter(c => c.localName === 'Baseline').find(b => g(b, 'Number') === '0');
     const lvl = +g(t, 'OutlineLevel') || 1, grp = stack.slice(1, lvl).filter(Boolean).slice(-2).join(' › '); if (g(t, 'Summary') === '1') { stack.length = lvl; stack[lvl] = g(t, 'Name'); }
-    return { g: grp, n: g(t, 'Name'), id: g(t, 'ID') || g(t, 'UID'), s: g(t, 'Start').slice(0, 10), f: g(t, 'Finish').slice(0, 10), crit: g(t, 'Critical') === '1', pct: g(t, 'PercentComplete') !== '' ? +g(t, 'PercentComplete') : null, bf: bl ? g(bl, 'Finish').slice(0, 10) : '', sum: g(t, 'Summary') === '1' };
+    // predecessor links as "id" (finish to start, no lag) or "id:type:lagWD"; type 0 FF, 1 FS, 2 SF, 3 SS. Float in Working Days.
+    const pr = [...t.children].filter(c => c.localName === 'PredecessorLink').map(c => { const id = byUid[g(c, 'PredecessorUID')]; if (id == null) return ''; const ty = g(c, 'Type') || '1', lag = Math.round((+g(c, 'LinkLag') || 0) / (mpd * 10)); return id + (ty !== '1' || lag ? ':' + ty + ':' + lag : ''); }).filter(Boolean).join(';');
+    return { g: grp, lv: lvl, ...(pr ? { pr } : {}), ...(g(t, 'TotalSlack') !== '' ? { fl: Math.round(+g(t, 'TotalSlack') / (mpd * 10)) } : {}), n: g(t, 'Name'), id: idOf(t), s: g(t, 'Start').slice(0, 10), f: g(t, 'Finish').slice(0, 10), crit: g(t, 'Critical') === '1', pct: g(t, 'PercentComplete') !== '' ? +g(t, 'PercentComplete') : null, bf: bl ? g(bl, 'Finish').slice(0, 10) : '', sum: g(t, 'Summary') === '1' };
   }).filter(a => a.n && /^\d{4}-\d{2}-\d{2}$/.test(a.f));
   return { acts, issued };
 }
@@ -131,11 +134,28 @@ const WK = { on: false, pid: '', line: '', id: '', marks: {}, prev: {}, prevOn: 
 const wkKey = (a, i) => String(a.id != null && a.id !== '' ? a.id : 'i' + i), wkLs = id => 'rs-walk-' + S.project.id + '-' + id;
 const dayAdd = (iso, n) => { const x = new Date(iso + 'T00:00'); x.setDate(x.getDate() + n); return isoOf(x); };
 export function wkRows(p, line) {
-  const A = p.acts || [], c = wdc(), lo = A.reduce((m, a) => a.s && a.s < m ? a.s : m, line), hi = [lastFinish(p), line].sort().pop(), cum = {}; let n = 0; cum[dayAdd(lo, -1)] = 0;
+  const A = p.acts || [], c = wdc(), lo = A.reduce((m, a) => a.s && a.s < m ? a.s : m, line), hi = dayAdd([lastFinish(p), line].sort().pop(), 400), cum = {}; let n = 0; cum[dayAdd(lo, -1)] = 0;
   for (let i = lo; i <= hi; i = dayAdd(i, 1)) { if (isWD(i, c)) n++; cum[i] = n; }
   const cnt = (a, b) => b < a ? 0 : (cum[b] == null ? n : cum[b]) - (cum[dayAdd(a, -1)] || 0), y = dayAdd(line, -1), in4 = dayAdd(line, 28);   // Working Days from a to b inclusive
-  return A.map((a, i) => ({ a, i })).filter(x => !x.a.sum && x.a.f).map(({ a, i }) => { const s = a.s || a.f, dur = Math.max(1, cnt(s, a.f)), exp = a.f < line ? 100 : s >= line ? 0 : Math.min(99, Math.round(100 * cnt(s, y) / dur));
-    return { k: wkKey(a, i), a, s, dur, exp, past: a.f < line ? Math.max(0, cnt(a.f, y) - cnt(a.f, a.f)) : 0, b: (a.pct || 0) >= 100 ? 'rep' : a.f < line ? 'due' : s <= line ? 'now' : s <= in4 ? 'next' : 'later' }; });
+  // the outline: each activity's chain of headings, from the levels in the file (or the stored area where the file had none)
+  const stack = [], R = [], byK = {};
+  A.forEach((a, i) => { const k = wkKey(a, i); byK[k] = { k, a }; let anc;
+    if (a.lv != null) { stack.length = Math.min(stack.length, a.lv); anc = stack.filter(Boolean); if (a.sum) { stack.length = a.lv; stack[a.lv] = a; } } else anc = a.g ? a.g.split(' › ').map(x => ({ n: x })) : [];
+    if (a.sum || !a.f) return; const s = a.s || a.f, dur = Math.max(1, cnt(s, a.f)), exp = a.f < line ? 100 : s >= line ? 0 : Math.min(99, Math.round(100 * cnt(s, y) / dur));
+    R.push(byK[k].r = { k, a, s, dur, exp, anc, pre: [], suc: [], past: a.f < line ? Math.max(0, cnt(a.f, y) - cnt(a.f, a.f)) : 0, b: (a.pct || 0) >= 100 ? 'rep' : a.f < line ? 'due' : s <= line ? 'now' : s <= in4 ? 'next' : 'later' }); });
+  let cp = 0; while (R.length && R.every(r => r.anc.length > cp + 0 && r.anc[cp] && r.anc[cp].n === R[0].anc[cp].n)) cp++;   // headings every activity shares say nothing: drop them
+  R.forEach(r => { r.anc = r.anc.slice(cp); r.path = r.anc.map(x => x.n); r.pk = r.path.join(' › '); });
+  A.forEach((a, i) => { if (!a.pr) return; const me = byK[wkKey(a, i)]; String(a.pr).split(';').forEach(x => { const [id, ty, lag] = x.split(':'), t = byK[id]; if (!t) return; const L = { ty: ty || '1', lag: +lag || 0 };
+    if (me.r) me.r.pre.push({ ...L, k: t.k, a: t.a }); if (t.r) t.r.suc.push({ ...L, k: me.k, a: a }); }); });
+  R.cal = { cnt, y, line, byK }; return R;
+}
+const LT = { 0: 'finish to finish', 2: 'start to finish', 3: 'start to start' };
+// Straight-line estimate, not a reschedule: the work left is done from the line date at the planned rate, and the overrun is set against the float.
+export function wkEffect(r, m) {
+  if (!m || m.p == null || m.p >= 100 || !WK.R.cal) return null; const { cnt, y } = WK.R.cal, rem = Math.max(1, Math.ceil((100 - m.p) / 100 * r.dur)), pf = addWD(y, rem, wdc()), slip = pf > r.a.f ? cnt(dayAdd(r.a.f, 1), pf) : 0; if (!slip) return null;
+  const fl = r.a.fl, crit = r.a.crit || (fl != null && fl <= 0), over = fl == null ? null : Math.max(0, slip - Math.max(0, fl));
+  const held = r.suc.filter(x => x.ty === '1' && !x.a.sum && x.a.s && (x.a.pct || 0) < 100 && !(WK.marks[x.k] && WK.marks[x.k].p > 0) && dayAdd(x.a.s, -x.lag) <= pf).map(x => ({ n: x.a.n, by: cnt(x.a.s, addWD(pf, x.lag, wdc())) })).filter(x => x.by > 0);
+  return { pf, slip, over, held, cls: crit || over ? 'bad' : 'warn', txt: `At the planned rate it finishes about ${nzDate(pf)}, ${W(slip)} late. ${crit ? 'It is on the critical path, so completion moves by about the same.' : fl == null ? 'The programme file gives no float for it.' : over ? `Float is ${W(fl)}, so about ${W(over)} reaches completion.` : `Inside its float of ${W(fl)}.`}${held.length ? ' Holds ' + held.slice(0, 4).map(x => `${x.n} (${x.by} WD)`).join(', ') + (held.length > 4 ? ` and ${held.length - 4} more` : '') + '.' : ''}` };
 }
 export function wkStat(r, m) {
   if (!m || m.p == null) return null; const p = +m.p, a = r.a, over = a.pct != null && a.pct - p >= 15; let cls = 'ok', txt;
@@ -150,18 +170,33 @@ const wkOnLine = r => r.b === 'due' || r.b === 'now';
 export function walkStart(pid) { WK.on = true; if (pid) WK.pid = pid; WK.line = WK.line || today(); WK.id = ''; walkView(); }
 // Called first by view(): while the walk is on screen the page is left alone, so a save coming back does not redraw it under your thumb.
 export function walkGuard() { if (!WK.on) return false; if (!$('swRoot')) walkView(); return true; }
-function wkCard(r, showG) {
-  const m = WK.marks[r.k], s = wkStat(r, m), a = r.a, pm = WK.prev[r.k];
-  return `<div class="swc ${s ? 'sw-' + s.cls : ''}" data-k="${esc(r.k)}">${showG && a.g ? `<div class="swg2">${esc(a.g)}</div>` : ''}<div class="swn"><b>${esc(a.n)}</b>${a.crit ? ' ' + st('Critical', 'bad') : ''}</div>
+const wkPct = k => { const m = WK.marks[k]; return m && m.p != null ? m.p : null; };
+function wkLinks(r) {
+  const chip = (x, pre) => { const t = WK.R.cal.byK[x.k], mine = wkPct(x.k), pc = mine != null ? mine : (x.a.pct || 0), done = pc >= 100, lab = mine != null ? `you ${mine}%` : pre ? `C3 ${x.a.pct == null ? 0 : x.a.pct}%` : done ? 'done' : (x.a.s > WK.line ? 'starts ' : 'due to start ') + nzDate(x.a.s).slice(0, 6);
+    return `<button class="swk ${pre ? (done ? 'ok' : 'bad') : ''}" ${t && t.r ? `data-go="${esc(x.k)}"` : 'disabled'}>${esc(x.a.n)}${x.a.sum ? ' (group)' : ''} <i>${esc(lab)}${LT[x.ty] ? ', ' + LT[x.ty] : ''}${x.lag ? `, ${x.lag > 0 ? '+' : ''}${x.lag} WD` : ''}</i></button>`; };
+  if (!r.pre.length && !r.suc.length) return r.a.pr === undefined && r.a.lv === undefined ? '' : '<div class="swl"><span>Links</span><em>None in the programme</em></div>';
+  return `${r.pre.length ? `<div class="swl"><span>Before it</span>${r.pre.map(x => chip(x, true)).join('')}</div>` : ''}${r.suc.length ? `<div class="swl"><span>After it</span>${r.suc.map(x => chip(x, false)).join('')}</div>` : ''}`;
+}
+function wkCard(r) {
+  const m = WK.marks[r.k], s = wkStat(r, m), a = r.a, pm = WK.prev[r.k], ef = wkEffect(r, m), open = r.pre.filter(x => (wkPct(x.k) != null ? wkPct(x.k) : (x.a.pct || 0)) < 100);
+  return `<div class="swc ${s ? 'sw-' + s.cls : ''}" data-k="${esc(r.k)}">${r.pk ? `<div class="swg2">${esc(r.pk)}</div>` : ''}<div class="swn"><b>${esc(a.n)}</b>${a.crit ? ' ' + st('Critical', 'bad') : ''}${a.fl != null && !a.crit ? ` <span class="muted small">float ${a.fl} WD</span>` : ''}</div>
     <div class="muted small">${esc(nzDate(r.s))}${r.s !== a.f ? ' to ' + esc(nzDate(a.f)) : ''} · ${W(r.dur)} · C3 reported ${a.pct == null ? 'nothing' : a.pct + '%'}${pm && pm.p != null ? ` · your last walk (${esc(nzDate(WK.prevOn))}) ${pm.p}%` : ''}</div>
     <div class="small" style="margin-top:3px">${s ? st(s.txt, s.cls) + (s.over ? ' ' + st(`C3 reported ${a.pct}%, you ${m.p}%`, 'warn') : '') : r.b === 'due' ? st(`Should be finished: due ${nzDate(a.f)}, ${W(r.past)} ago`, 'grey') : r.b === 'now' ? st(`Should be about ${r.exp}% today`, 'grey') : r.b === 'rep' ? st('C3 reports this complete: tap to confirm or correct', 'grey') : st(`Starts ${nzDate(r.s)}`, 'grey')}</div>
+    ${ef ? `<div class="swe sw-${ef.cls}"><b>Effect:</b> ${esc(ef.txt)}</div>` : ''}${m && m.p > 0 && open.length ? `<div class="swe sw-warn"><b>Out of sequence:</b> started with ${open.length === 1 ? 'a predecessor' : open.length + ' predecessors'} not finished (${esc(open.slice(0, 3).map(x => x.a.n).join(', '))}).</div>` : ''}
     <div class="swb">${[0, 25, 50, 75, 100].map(v => `<button data-p="${v}" class="${m && m.p === v ? 'on' : ''}">${v === 100 ? 'Done' : v + '%'}</button>`).join('')}<input class="swpct${m && m.p != null && ![0, 25, 50, 75, 100].includes(m.p) ? ' on' : ''}" type="number" inputmode="numeric" min="0" max="100" placeholder="Other" title="Type any percentage" value="${m && m.p != null && ![0, 25, 50, 75, 100].includes(m.p) ? m.p : ''}"></div>
+    ${wkLinks(r)}
     <input class="swnote" placeholder="Note: what you saw" value="${esc((m && m.n) || '')}"></div>`;
 }
+// one card changed: redraw it and the cards linked to it, so their predecessor chips and effects stay true
+function wkRedraw(k) { const r = WK.R.cal.byK[k] && WK.R.cal.byK[k].r; if (!r) return; [r, ...r.pre.map(x => WK.R.cal.byK[x.k].r), ...r.suc.map(x => WK.R.cal.byK[x.k].r)].filter(Boolean).forEach(x => { const el = [...document.querySelectorAll('.swc')].find(c => c.dataset.k === x.k); if (el && !(x !== r && el.contains(document.activeElement))) el.outerHTML = wkCard(x); }); }
 function wkList() {
-  const q = WK.q.toLowerCase(), L = WK.R.filter(r => (WK.f === 'all' || (WK.f === 'line' ? wkOnLine(r) : r.b === WK.f)) && (!WK.crit || r.a.crit) && (!WK.todo || !(WK.marks[r.k] && WK.marks[r.k].p != null)) && (!q || (r.a.n + ' ' + (r.a.g || '')).toLowerCase().includes(q)));
+  const q = WK.q.toLowerCase(), L = WK.R.filter(r => (WK.f === 'all' || (WK.f === 'line' ? wkOnLine(r) : r.b === WK.f)) && (!WK.crit || r.a.crit) && (!WK.todo || !(WK.marks[r.k] && WK.marks[r.k].p != null)) && (!q || (r.a.n + ' ' + r.pk).toLowerCase().includes(q)));
   if (WK.recent) L.sort((x, y) => String(y.a.f).localeCompare(String(x.a.f)));
-  let g = null; $('swList').innerHTML = L.length ? L.map(r => { const gg = r.a.g || ''; let h = ''; if (!WK.recent && gg !== g) { g = gg; h = `<div class="swg"><span>${esc(gg || 'General')}</span><button data-gd="${esc(gg)}">All done</button></div>`; } return h + wkCard(r, WK.recent); }).join('') : '<div class="empty2">Nothing in this view.</div>';
+  let prev = []; const cntIn = {}; L.forEach(r => r.anc.forEach((x, d) => { const key = r.path.slice(0, d + 1).join(' › '); cntIn[key] = (cntIn[key] || 0) + 1; }));
+  $('swList').innerHTML = L.length ? L.map(r => { let h = '';
+    if (!WK.recent) { let d = 0; while (d < r.path.length && d < prev.length && r.path[d] === prev[d]) d++; if (d < r.path.length || r.path.length !== prev.length) { for (let i = d === r.path.length && d > 0 ? d - 1 : d; i < r.path.length; i++) { const x = r.anc[i], key = r.path.slice(0, i + 1).join(' › '), last = i === r.path.length - 1;
+      h += `<div class="swh swh${Math.min(i + 1, 4)}"><span><b>${esc(x.n)}</b>${x.f ? `<small>${esc(nzDate(x.s || x.f))} to ${esc(nzDate(x.f))}${x.pct != null ? ` · C3 ${x.pct}%` : ''} · ${cntIn[key]} shown</small>` : ''}</span>${last ? `<button data-gd="${esc(r.pk)}">All done</button>` : ''}</div>`; } if (!r.path.length && prev.length) h += '<div class="swh swh1"><span><b>General</b></span></div>'; prev = r.path; } }
+    return h + wkCard(r); }).join('') : '<div class="empty2">Nothing in this view.</div>';
   WK.L = L;
 }
 function wkCount() {
@@ -177,7 +212,7 @@ function wkSave() {
 function wkTouch() { wkCount(); try { localStorage.setItem(wkLs(WK.id), JSON.stringify(WK.marks)); } catch (e) {} if ($('swSaved')) $('swSaved').textContent = 'Saving…'; clearTimeout(WK.t); WK.t = setTimeout(wkSave, 1200); }
 export function walkText() {
   const pr = progs().find(x => x.id === WK.pid) || {}, M = WK.R.map(r => ({ r, m: WK.marks[r.k], s: wkStat(r, WK.marks[r.k]) })), A = M.filter(x => x.s), on = WK.R.filter(wkOnLine);
-  const ln = x => `${x.r.a.crit ? '[CRITICAL] ' : ''}${x.r.a.g ? x.r.a.g + ': ' : ''}${x.r.a.n}. Planned ${nzDate(x.r.s)} to ${nzDate(x.r.a.f)}. Assessed ${x.m.p}%; ${x.s.txt.charAt(0).toLowerCase() + x.s.txt.slice(1)}. C3 reported ${x.r.a.pct == null ? 'nothing' : x.r.a.pct + '%'}.${x.m.n ? ' Note: ' + x.m.n : ''}`;
+  const ln = x => `${x.r.a.crit ? '[CRITICAL] ' : ''}${x.r.path.length ? x.r.path.slice(-2).join(' › ') + ': ' : ''}${x.r.a.n}. Planned ${nzDate(x.r.s)} to ${nzDate(x.r.a.f)}. Assessed ${x.m.p}%; ${x.s.txt.charAt(0).toLowerCase() + x.s.txt.slice(1)}. C3 reported ${x.r.a.pct == null ? 'nothing' : x.r.a.pct + '%'}.${(e => e ? ' ' + e.txt : '')(wkEffect(x.r, x.m))}${x.m.n ? ' Note: ' + x.m.n : ''}`;
   const sec = (t, L) => `${t} (${L.length})\n${L.length ? L.map((x, i) => `${i + 1}. ${ln(x)}`).join('\n') : 'None.'}`;
   const late = A.filter(x => x.s.cls === 'bad'), beh = A.filter(x => x.s.cls === 'warn'), ok = A.filter(x => x.s.cls === 'ok'), ov = A.filter(x => x.s.over), notes = M.filter(x => !x.s && x.m && x.m.n);
   return [`${S.project.name}: site walk, ${nzDate(WK.line)}`, `Programme: ${pr.name || ''} (issued ${nzDate(pr.issued)}). Line taken at the start of ${nzDate(WK.line)}. Assessed by ${S.user.email}.`,
@@ -187,10 +222,10 @@ export function walkText() {
 }
 // Every activity in the programme with the line, C3's figure and your assessment: Excel where the library loads, CSV otherwise.
 export async function walkExport() {
-  const pr = progs().find(x => x.id === WK.pid) || {}, H = ['Area', 'ID', 'Activity', 'Critical', 'Start', 'Finish', 'Working Days', 'C3 reported %', 'Should be % at the line', 'Assessed %', 'Position', 'Note', 'Assessed at', 'Last walk %'];
-  const rows = WK.R.map(r => { const m = WK.marks[r.k], s = wkStat(r, m), pm = WK.prev[r.k]; return [r.a.g || '', r.a.id == null ? '' : r.a.id, r.a.n, r.a.crit ? 'Yes' : '', r.s, r.a.f, r.dur, r.a.pct == null ? '' : r.a.pct, r.exp, m && m.p != null ? m.p : '', s ? s.txt : '', (m && m.n) || '', m && m.t ? m.t.slice(0, 16).replace('T', ' ') : '', pm && pm.p != null ? pm.p : '']; });
+  const pr = progs().find(x => x.id === WK.pid) || {}, H = ['Area', 'ID', 'Activity', 'Critical', 'Start', 'Finish', 'Working Days', 'C3 reported %', 'Should be % at the line', 'Assessed %', 'Position', 'Note', 'Assessed at', 'Last walk %', 'Float (WD)', 'Predecessors', 'Successors', 'Effect (estimate)'];
+  const rows = WK.R.map(r => { const m = WK.marks[r.k], s = wkStat(r, m), pm = WK.prev[r.k]; const ef = wkEffect(r, m); return [r.pk || r.a.g || '', r.a.id == null ? '' : r.a.id, r.a.n, r.a.crit ? 'Yes' : '', r.s, r.a.f, r.dur, r.a.pct == null ? '' : r.a.pct, r.exp, m && m.p != null ? m.p : '', s ? s.txt : '', (m && m.n) || '', m && m.t ? m.t.slice(0, 16).replace('T', ' ') : '', pm && pm.p != null ? pm.p : '', r.a.fl == null ? '' : r.a.fl, r.pre.map(x => x.a.n).join('; '), r.suc.map(x => x.a.n).join('; '), ef ? ef.txt : '']; });
   const top = [[`${S.project.name}: site walk`], [`Programme: ${pr.name || ''} (issued ${nzDate(pr.issued)})`], [`Line at the start of ${nzDate(WK.line)}. Assessed by ${S.user.email}.`], []], name = `${S.project.name} - Site walk ${WK.line}`;
-  try { if (!window.XLSX) await loadScript('lib/xlsx.bundle.js'); const X = window.XLSX, ws = X.utils.aoa_to_sheet([...top, H, ...rows]); ws['!cols'] = [28, 6, 44, 8, 11, 11, 8, 10, 10, 10, 44, 50, 16, 10].map(w => ({ wch: w })); ws['!autofilter'] = { ref: `A5:N${rows.length + 5}` };
+  try { if (!window.XLSX) await loadScript('lib/xlsx.bundle.js'); const X = window.XLSX, ws = X.utils.aoa_to_sheet([...top, H, ...rows]); ws['!cols'] = [44, 6, 44, 8, 11, 11, 8, 10, 10, 10, 44, 50, 16, 10, 9, 44, 44, 70].map(w => ({ wch: w })); ws['!autofilter'] = { ref: `A5:R${rows.length + 5}` };
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Site walk'); download(new Blob([X.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name + '.xlsx'); }
   catch (e) { const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v); download(new Blob(['\ufeff' + [...top, H, ...rows].map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' }), name + '.csv'); }
 }
@@ -218,15 +253,19 @@ export function walkView() {
   document.querySelectorAll('.swchips button').forEach(b => b.onclick = () => { WK.f = b.dataset.f; document.querySelectorAll('.swchips button').forEach(x => x.classList.toggle('on', x === b)); wkList(); $('fmView').scrollTop = 0; });
   $('swQ').oninput = e => { WK.q = e.target.value; wkList(); }; $('swCrit').onchange = e => { WK.crit = e.target.checked; wkList(); }; $('swTodo').onchange = e => { WK.todo = e.target.checked; wkList(); }; $('swRec').onchange = e => { WK.recent = e.target.checked; wkList(); };
   $('swList').onclick = e => { const gd = e.target.closest('button[data-gd]');
-    if (gd) { const G = (WK.L || []).filter(r => (r.a.g || '') === gd.dataset.gd && !(WK.marks[r.k] && WK.marks[r.k].p != null)); if (!G.length) return toast('Every activity in this group already has an assessment');
+    if (gd) { const G = (WK.L || []).filter(r => r.pk === gd.dataset.gd && !(WK.marks[r.k] && WK.marks[r.k].p != null)); if (!G.length) return toast('Every activity in this group already has an assessment');
       return confirmBox(`Mark ${G.length} unassessed ${G.length === 1 ? 'activity' : 'activities'} in "${gd.dataset.gd || 'General'}" as done?`, 'Mark as done').then(ok => { if (!ok) return; const t = new Date().toISOString(); G.forEach(r => { WK.marks[r.k] = { ...(WK.marks[r.k] || {}), p: 100, t }; }); wkList(); wkTouch(); }); }
+    const go = e.target.closest('button[data-go]');
+    if (go) { const k = go.dataset.go, find = () => [...document.querySelectorAll('.swc')].find(c => c.dataset.k === k); let el = find();
+      if (!el) { WK.f = 'all'; WK.q = ''; WK.crit = WK.todo = false; $('swQ').value = ''; $('swCrit').checked = $('swTodo').checked = false; document.querySelectorAll('.swchips button').forEach(x => x.classList.toggle('on', x.dataset.f === 'all')); wkList(); el = find(); }
+      if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('swflash'); setTimeout(() => el.classList.remove('swflash'), 1800); } return; }
     const b = e.target.closest('button[data-p]'); if (!b) return; const card = b.closest('.swc'), k = card.dataset.k, v = +b.dataset.p, m = WK.marks[k] || {}, note = card.querySelector('.swnote').value.trim();
     if (m.p === v) { if (note) WK.marks[k] = { n: note, p: null, t: new Date().toISOString() }; else delete WK.marks[k]; } else WK.marks[k] = { ...(note ? { n: note } : {}), p: v, t: new Date().toISOString() };
-    const r = WK.R.find(x => x.k === k); card.outerHTML = wkCard(r, WK.recent); wkTouch(); };
+    wkRedraw(k); wkTouch(); };
   $('swList').onchange = e => { if (!e.target.classList.contains('swpct')) return; const card = e.target.closest('.swc'), k = card.dataset.k, raw = e.target.value.trim(), note = card.querySelector('.swnote').value.trim(), t = new Date().toISOString();
     if (raw === '') { const m = WK.marks[k]; if (!m || [0, 25, 50, 75, 100].includes(m.p)) return; if (note) WK.marks[k] = { n: note, p: null, t }; else delete WK.marks[k]; }
     else { const v = Math.max(0, Math.min(100, Math.round(+raw))); if (isNaN(v)) return; WK.marks[k] = { ...(note ? { n: note } : {}), p: v, t }; }
-    card.outerHTML = wkCard(WK.R.find(x => x.k === k), WK.recent); wkTouch(); };
+    wkRedraw(k); wkTouch(); };
   $('swList').onkeydown = e => { if (e.key === 'Enter' && e.target.classList.contains('swpct')) e.target.blur(); };
   $('swList').oninput = e => { if (!e.target.classList.contains('swnote')) return; const k = e.target.closest('.swc').dataset.k, m = WK.marks[k] || { p: null }, v = e.target.value.trim(); if (v) WK.marks[k] = { ...m, n: v, t: new Date().toISOString() }; else if (m.p == null) delete WK.marks[k]; else { const { n: _n, ...rest } = m; WK.marks[k] = { ...rest, t: new Date().toISOString() }; } wkTouch(); };
 }
