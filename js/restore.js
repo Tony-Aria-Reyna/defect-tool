@@ -3,7 +3,7 @@
 // from the original storage while it can still be reached; anything that cannot be copied keeps its original link,
 // and documents can be re-attached afterwards from the pack's Documents and Restricted folders.
 import { S } from './state.js';
-import { $, esc, toast, modal, closeModal, nzDate, safeName, dataUrlToBlob } from './util.js';
+import { $, esc, toast, modal, closeModal, nzDate, safeName, dataUrlToBlob, dayOf } from './util.js';
 import { basePath } from './pack.js';
 
 // fields that belong to the original project and its people, not to the restored copy
@@ -17,7 +17,7 @@ export function restoreDialog(j, X) {
   if (!S.sup) return toast('Only a system administrator can create a project from a handover pack');
   const pr = j.project || {}, D = j.defects || [], docs = j.docs || [], nPh = D.reduce((a, d) => a + (d.photos || []).length + (d.files || []).length, 0);
   modal(`<h2>Restore ${esc(pr.name || 'project')} from its handover pack</h2>
-  <p>This data file was made on <b>${esc(nzDate(String(j.exported || '').slice(0, 10)) || 'an unknown date')}</b>. It holds ${pl(D.length, 'defect')} with their full history, ${pl((j.assets || []).length, 'asset')} with warranties, ${pl((j.tasks || []).length, 'maintenance task')}, ${pl((j.systems || []).length, 'specified system')}, ${pl(docs.length, 'document record')}, ${pl((j.guide || []).length, 'home guide page')}, ${pl((j.actions || []).length, 'action')} and ${pl((j.plans || []).length, 'plan')}.</p>
+  <p>This data file was made on <b>${esc(nzDate(dayOf(j.exported)) || 'an unknown date')}</b>. It holds ${pl(D.length, 'defect')} with their full history, ${pl((j.assets || []).length, 'asset')} with warranties, ${pl((j.tasks || []).length, 'maintenance task')}, ${pl((j.systems || []).length, 'specified system')}, ${pl(docs.length, 'document record')}, ${pl((j.guide || []).length, 'home guide page')}, ${pl((j.actions || []).length, 'action')} and ${pl((j.plans || []).length, 'plan')}.</p>
   <label class="f">Name of the new project<input id="rsN" value="${esc(pr.name || '')}"></label>
   <div class="opt"><input type="checkbox" id="rsC" checked><label for="rsC">Copy the plans, ${nPh} defect photos and files, and the documents from the original storage where it can still be reached (slower, but the restored project then stands on its own)</label></div>
   <p class="note">A new project is created and you are its admin. Nobody else is added: invite people again from Users and access. Nothing in any existing project changes. Documents that cannot be copied (restricted ones always) are re-attached afterwards from the pack's folder: Documents, then "Re-attach files from the pack".</p>

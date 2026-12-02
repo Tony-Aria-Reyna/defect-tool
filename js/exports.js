@@ -1,5 +1,5 @@
 // Exports: PDF schedule (pdf-lib, both brands, linked), Excel register, Procore CSV, zip of everything.
-import { natural, loadScript, nzDate, todayISO, safeName, stamp } from './util.js';
+import { natural, loadScript, nzDate, todayISO, safeName, stamp, dayOf } from './util.js';
 import { STATUS_COLOURS as SCOL, APP } from './config.js';
 
 const LIB = { pdflib: 'lib/pdf-lib.min.js', jszip: 'lib/jszip.min.js', xlsx: 'lib/xlsx.bundle.js' };
@@ -49,7 +49,7 @@ export async function buildUnitSheets(L, ctx, st = () => {}, o = {}) {
       y = H - M - 104; if (noTable) return; pg.drawRectangle({ x: M, y: y - 12, width: W - 2 * M, height: 24, color: NAVY }); let cx = M + 3; C.forEach(([h, w]) => { wrap(h, fb, 7, w - 4).slice(0, 2).forEach((l, i) => T(pg, l, cx, y + 3 - i * 8.5, 7, fb, hex('#ffffff'))); cx += w; }); y -= 14; };
     head();
     for (const d of items) {
-      const lm = o.comments === false ? null : latestMove(d), cl = lm && lm.text ? wrap('Latest ' + nzDate(String(lm.when || '').slice(0, 10)) + (lm.who ? ' ' + lm.who : '') + ': ' + lm.text, fb, 7, C[2][1] - 6) : [];
+      const lm = o.comments === false ? null : latestMove(d), cl = lm && lm.text ? wrap('Latest ' + nzDate(dayOf(lm.when)) + (lm.who ? ' ' + lm.who : '') + ': ' + lm.text, fb, 7, C[2][1] - 6) : [];
       const lines = wrap((d.title || '') + (d.desc && d.desc !== d.title ? ': ' + d.desc : ''), f, 7.5, C[2][1] - 6), rl = wrap(d.room || '', f, 7.5, C[1][1] - 4).slice(0, 3), sl = wrap(d.subcontractor || d.responsible || '', f, 7.5, C[3][1] - 4).slice(0, 3);
       const hasPh = recentPhotos(d).length > 0, h = Math.max(hasPh ? 60 : 24, 12 + Math.max(lines.length * 9.5 + (cl.length ? 5 + cl.length * 8.5 : 0), rl.length * 9.5, sl.length * 9.5));
       if (y - h < M + 30) head();
@@ -166,7 +166,7 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
       [['Location', locText(d) || '-'], ['Element', d.element || '-'], [pr.sevLabel || 'Severity', d.severity], ['Type / trade', [d.type, d.trade].filter(Boolean).join(' / ')], ['Responsible', (d.responsible || '') + (d.targetDate ? ', by ' + nzDate(d.targetDate) : '')], ['Raised', (nzDate(d.dateRaised) || '-') + ' (' + (d.source || '') + (d.extRef ? ' ref ' + d.extRef : '') + ')']].forEach(([k, v]) => { txt(dpg, k, M + 8, ty, 8, fb, GREY); const ls = wrap(v || '-', f, 8.5, colW - 90); ls.slice(0, 2).forEach((l, i) => txt(dpg, l, M + 90, ty - i * 10, 8.5)); ty -= 10 * Math.min(2, ls.length) + 3; });
       ty -= 4; wrap(d.desc || '', f, 8.5, colW).slice(0, 9).forEach(l => { txt(dpg, l, M + 8, ty, 8.5); ty -= 10.5; });
       if (d.action) { ty -= 3; wrap('Action: ' + d.action, fb, 8.5, colW).slice(0, 4).forEach(l => { txt(dpg, l, M + 8, ty, 8.5, fb); ty -= 10.5; }); }
-      { const lm = o.comments === false ? null : latestMove(d); if (lm) { const head = wrap(`Latest: ${lm.label}, ${nzDate(String(lm.when || '').slice(0, 10)) || ''}${lm.who ? ', ' + lm.who : ''}`, fb, 8.5, colW - 12).slice(0, 2), body = lm.text ? wrap((lm.noteWho && lm.noteWho !== lm.who ? lm.noteWho + ': ' : '') + lm.text, f, 8.5, colW - 12).slice(0, 5) : [];
+      { const lm = o.comments === false ? null : latestMove(d); if (lm) { const head = wrap(`Latest: ${lm.label}, ${nzDate(dayOf(lm.when)) || ''}${lm.who ? ', ' + lm.who : ''}`, fb, 8.5, colW - 12).slice(0, 2), body = lm.text ? wrap((lm.noteWho && lm.noteWho !== lm.who ? lm.noteWho + ': ' : '') + lm.text, f, 8.5, colW - 12).slice(0, 5) : [];
           const bh = (head.length + body.length) * 10.5 + 8, floor = top - half + 26; if (ty - 6 - bh > floor) { ty -= 6; dpg.drawRectangle({ x: M + 8, y: ty - bh + 4, width: colW, height: bh, color: hex('#eef6f8'), borderColor: hex(SCOL[d.status] || '#3bafbe'), borderWidth: 0.8 }); ty -= 7;
             head.forEach(l => { txt(dpg, l, M + 14, ty, 8.5, fb, NAVY); ty -= 10.5; }); body.forEach(l => { txt(dpg, l, M + 14, ty, 8.5); ty -= 10.5; }); } } }
       const ph = o.noPh ? [] : recentPhotos(d).slice(0, o.single ? 4 : 3), ax = M + colW + 24, aw = W - M - 8 - ax, ah = half - 40, by = top - 24 - ah;
@@ -207,8 +207,8 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
       }
     }
     if (K.photos) {
-      const all = []; (d.photos || []).filter(x => x.url).forEach(x => all.push({ ...x, cap: (x.name || 'Photo') + (x.t ? ', ' + String(x.t).slice(0, 10) : '') }));
-      (d.history || []).forEach(h => (h.photos || []).filter(x => x.url).forEach(x => all.push({ ...x, cap: (x.name || 'Photo') + ', ' + String(h.t || '').slice(0, 10) + (h.who ? ', ' + h.who : '') })));
+      const all = []; (d.photos || []).filter(x => x.url).forEach(x => all.push({ ...x, cap: (x.name || 'Photo') + (x.t ? ', ' + dayOf(x.t) : '') }));
+      (d.history || []).forEach(h => (h.photos || []).filter(x => x.url).forEach(x => all.push({ ...x, cap: (x.name || 'Photo') + ', ' + dayOf(h.t) + (h.who ? ', ' + h.who : '') })));
       const seen = new Set(), uniq = all.filter(x => !seen.has(x.url) && seen.add(x.url));
       const gw = (W - 2 * M - 12) / 2, gh = (TOPY - BOT - 40) / 2;
       for (let i = 0; i < uniq.length; i++) {
@@ -277,7 +277,7 @@ const REF_RE = /\b(procore|aconex|sharepoint|dropbox|CANs?\b[\s#-]*\d*|CCI[\s#-]
 export function evidenceRefs(L) {
   const rows = [];
   for (const d of L) for (const h of histSorted(d)) { const t = String(h.txt || ''); if (!t.trim() || /^(Raised|Imported|Added from|Pin placed|Filled in|Category set)/i.test(t)) continue; const hits = [...new Set((t.match(REF_RE) || []).map(x => x.trim()))]; if (!hits.length) continue;
-    rows.push([d.id, d.title || '', locText(d) || '', d.status || '', (d.photos || []).length, (d.files || []).length, nzDate(String(h.t || '').slice(0, 10)), h.who || '', hits.join(' | '), t.replace(/\s+/g, ' ').slice(0, 600), '']); }
+    rows.push([d.id, d.title || '', locText(d) || '', d.status || '', (d.photos || []).length, (d.files || []).length, nzDate(dayOf(h.t)), h.who || '', hits.join(' | '), t.replace(/\s+/g, ' ').slice(0, 600), '']); }
   return rows;
 }
 // The contractor's own register layout (Unit | Description | Contractor | Interior/Exterior? | Completed), with the same heading block,
@@ -459,7 +459,7 @@ export async function buildPcReport(D, fmd, ctx, st = () => {}, o = {}) {
   // ===== Appendix A: every open defect, holding-up items first, then by unit
   if (on('appDefects')) { page(); h1('Open defects'); para('By unit, then common areas. "Latest" is the most recent status change or comment.', GREY, 8.5); y -= 4;
     const cols = [['Ref', 42], ['Where', 105], ['Item', 215], ['Status', 65], ['Latest', 160]];
-    const row = d => { const m = latestMove(d); return [d.id, locText(d) || '', d.title || d.desc || '', say(d.status), m ? (nzDate(String(m.when || '').slice(0, 10)) + ' ' + (m.text || m.label)).slice(0, 160) : '']; };
+    const row = d => { const m = latestMove(d); return [d.id, locText(d) || '', d.title || d.desc || '', say(d.status), m ? (nzDate(dayOf(m.when)) + ' ' + (m.text || m.label)).slice(0, 160) : '']; };
     const rest = open, g = {}; rest.forEach(d => { const k = d.unit ? 'Unit ' + d.unit : 'Common areas' + (d.block ? ', ' + (/^(site|external)/i.test(d.block) ? d.block : 'Block ' + d.block) : ''); (g[k] = g[k] || []).push(d); });
     Object.keys(g).sort((a, b) => (a.startsWith('Unit') ? 0 : 1) - (b.startsWith('Unit') ? 0 : 1) || natural(a, b)).forEach(k => { h2(k + ' (' + g[k].length + ')'); table(cols, g[k].sort((a, b) => natural(a.id, b.id)).map(row)); });
     if (!open.length) para('No open defects.'); }

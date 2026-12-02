@@ -3,7 +3,7 @@
 import { S, can } from './state.js';
 import * as Nav from './nav.js';
 import { aiCall } from './ai.js';
-import { $, esc, toast, busy, confirmBox, uid, natural, nzDate, loadScript, safeName } from './util.js';
+import { $, esc, toast, busy, confirmBox, uid, natural, nzDate, loadScript, safeName, dayOf } from './util.js';
 import { search, norm } from './clausefind.js';
 import { note as noteContacts } from './contacts.js';
 
@@ -235,7 +235,7 @@ function home() {
     <div class="dvquick" ${V.d.submitted ? 'hidden' : ''}>${QUICK.map(([l, q]) => `<button data-q="${esc(q)}">${l}</button>`).join('')}</div>
     <label class="dvall" ${V.d.submitted ? 'hidden' : ''}><input type="checkbox" id="dvAll" ${V.all ? 'checked' : ''}> Search all contract and specification documents</label>
     <div id="dvRes"></div>
-    ${V.d.aiRead && !V.d.submitted ? `<div class="dvctx"><b>✨ Read by AI</b> ${esc(nzDate(String(V.d.aiRead).slice(0, 10)))}${V.d.aiSummary ? '<br><span class="small">' + esc(V.d.aiSummary) + '</span>' : ''}${(V.d.aiProblems || []).length ? '<br><span class="small" style="color:#a32222"><b>Problems found:</b><br>' + V.d.aiProblems.map(x => '• ' + esc(x)).join('<br>') + '</span>' : ''}${marks.some(m => m.pending) && can.edit() ? `<br><button class="mini" id="dvAcc">✔ Accept all ${marks.filter(m => m.pending).length} AI boxes</button>` : ''}</div>` : ''}
+    ${V.d.aiRead && !V.d.submitted ? `<div class="dvctx"><b>✨ Read by AI</b> ${esc(nzDate(dayOf(V.d.aiRead)))}${V.d.aiSummary ? '<br><span class="small">' + esc(V.d.aiSummary) + '</span>' : ''}${(V.d.aiProblems || []).length ? '<br><span class="small" style="color:#a32222"><b>Problems found:</b><br>' + V.d.aiProblems.map(x => '• ' + esc(x)).join('<br>') + '</span>' : ''}${marks.some(m => m.pending) && can.edit() ? `<br><button class="mini" id="dvAcc">✔ Accept all ${marks.filter(m => m.pending).length} AI boxes</button>` : ''}</div>` : ''}
     ${can.edit() && V.d.size ? `<p><button class="mini" id="dvRead">✨ ${V.d.aiRead ? 'Read again with AI' : 'Read this document with AI'}</button></p>` : ''}
     <h4>Marked in this document (${marks.length})</h4>
     ${marks.map((m, i) => `<div class="dvrow" data-go="${esc(m.id)}"><i class="${KCLS[m.kind] || 'ko'}">${i + 1}</i><div><b>${esc(m.period || m.kind || 'Requirement')}</b>${m.flag ? ' <span class="st st-bad">problem</span>' : ''}${m.pending ? ' <span class="st st-warn">to check</span>' : ''} <span class="muted small">p. ${m.page}${m.clause ? ' · cl. ' + esc(m.clause) : ''}</span><br><span class="small">${esc(names(m.assetIds, fm().assets, 'element').concat(names(m.taskIds, fm().tasks, 'title')).join('; ') || 'Not linked yet')}</span></div></div>`).join('') || `<p class="muted small">${V.d.template && canMark() ? 'Nothing marked yet. Press “Mark” and drag a box around each place the recipient must fill in, then “⬇ With markup” gives them a copy with numbered boxes and instructions.' : V.d.submitted && canMark() ? 'Nothing marked yet. Press “Mark” and drag a box around anything that is wrong or needs explaining.' : can.edit() ? 'Nothing marked yet. Press “Mark” and drag a box around the words: a clause that sets a requirement, or a product detail such as a colour or model.' : 'Nothing has been marked in this document.'}</p>`}

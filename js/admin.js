@@ -1,7 +1,7 @@
 // Admin areas: project settings, users, plans, room boundaries, import, Gemini settings.
 import { S, can, SECTIONS, saveLocal, withDefaults, unitList, sevLabel, sevMatch, sevDefault } from './state.js';
 import { DEFAULTS, ROLES, ROLE_HELP, APP } from './config.js';
-import { $, esc, toast, modal, closeModal, busy, confirmBox, opts, uid, compressImage, dataUrlToBlob, natural, todayISO, loadScript, centroid, pointInPoly, polyArea, loadImage, download } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, confirmBox, opts, uid, compressImage, dataUrlToBlob, natural, todayISO, loadScript, centroid, pointInPoly, polyArea, loadImage, download, dayOf } from './util.js';
 import { aiCall } from './ai.js';
 import * as Nav from './nav.js';
 import * as Faces from './faces.js';
@@ -162,7 +162,7 @@ export async function usersDialog() {
   modal(`<h2>Users and access</h2>
   <table class="t"><tr><th>Person</th><th>Role</th><th></th></tr>
   ${Object.entries(p.members || {}).map(([u, r]) => `<tr><td>${u !== S.user.uid && (info[u] || {}).email ? `<a href="#" data-pa="${esc(info[u].email)}" title="Set which sections this person can use">` : '<span>'}<b>${esc((info[u] || {}).name || '')}</b><br><span class="muted small">${esc((info[u] || {}).email || u)}</span>${u !== S.user.uid && (info[u] || {}).email ? '</a>' : '</span>'}${accTag(p, (info[u] || {}).email, r)}<br><span class="muted small">${lastSeenTxt((info[u] || {}).lastSeen)}</span>${actTxt((info[u] || {}).act)}</td><td>${roleSel(r, `data-u="${esc(u)}" ${u === S.user.uid ? 'disabled' : ''}`)}</td><td>${u === S.user.uid ? '<span class="muted small">you</span>' : `<button class="btn" data-rm="${esc(u)}">Remove</button>`}</td></tr>`).join('')}
-  ${inv.map(i => `<tr><td><a href="#" data-pa="${esc(i.email)}" title="Set which sections this person can use">${esc(i.email)}</a>${accTag(p, i.email, i.role)}<br><span class="muted small">Invited ${esc(i.at ? i.at.slice(0, 10) : '')}, not signed in yet</span></td><td>${roleSel(i.role, `data-ir="${esc(i.email)}"`)}</td><td><button class="btn" data-rs="${esc(i.email)}" data-rr="${esc(i.role)}" title="Send a fresh invitation with a personal link">Resend</button> <button class="btn" data-ci="${esc(i.email)}">Cancel</button></td></tr>`).join('')}
+  ${inv.map(i => `<tr><td><a href="#" data-pa="${esc(i.email)}" title="Set which sections this person can use">${esc(i.email)}</a>${accTag(p, i.email, i.role)}<br><span class="muted small">Invited ${esc(i.at ? dayOf(i.at) : '')}, not signed in yet</span></td><td>${roleSel(i.role, `data-ir="${esc(i.email)}"`)}</td><td><button class="btn" data-rs="${esc(i.email)}" data-rr="${esc(i.role)}" title="Send a fresh invitation with a personal link">Resend</button> <button class="btn" data-ci="${esc(i.email)}">Cancel</button></td></tr>`).join('')}
   </table>
   <h3 class="sec">Invite someone</h3>
   <div class="grid"><label class="f">Email address<input id="uEmail" type="email" placeholder="name@company.co.nz"></label><label class="f">Role${roleSel('editor', 'id="uRole"')}</label></div>
@@ -1142,7 +1142,7 @@ export async function importJson(file) {
     };
     return;
   }
-  if (j.type === 'zones-export' && Array.isArray(j.plans)) { j = { ...j, type: 'zones', numbering: 'new', title: 'Boundaries backup' + (j.exported ? ' from ' + String(j.exported).slice(0, 10) : ''), note: 'This is a boundaries export. Restoring it puts the boundaries on each plan back to how they were when it was exported.', plans: j.plans.filter(p => p.kind !== 'elevation' && (p.zones || []).length).map(p => ({ key: p.id, name: p.name, zones: p.zones })) }; }
+  if (j.type === 'zones-export' && Array.isArray(j.plans)) { j = { ...j, type: 'zones', numbering: 'new', title: 'Boundaries backup' + (j.exported ? ' from ' + dayOf(j.exported) : ''), note: 'This is a boundaries export. Restoring it puts the boundaries on each plan back to how they were when it was exported.', plans: j.plans.filter(p => p.kind !== 'elevation' && (p.zones || []).length).map(p => ({ key: p.id, name: p.name, zones: p.zones })) }; }
   if (j.type === 'zones' && Array.isArray(j.plans)) {
     if (!S.project) return toast('Open the project first'); if (!can.admin()) return toast('Only a project admin can change boundaries');
     const findPlan = p => S.plans.find(x => x.id === p.key) || S.plans.find(x => p.key && ((p.key === 'AG' && /Block A/i.test(x.name) && /Ground/i.test(x.name)) || (p.key === 'AF' && /Block A/i.test(x.name) && /First/i.test(x.name)) || (p.key === 'BG' && /Block B/i.test(x.name) && /Ground/i.test(x.name)) || (p.key === 'BF' && /Block B/i.test(x.name) && /First/i.test(x.name)))) || S.plans.find(x => x.name === p.name || x.code === p.code);

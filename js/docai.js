@@ -3,7 +3,7 @@
 import { S, can } from './state.js';
 import { aiCall } from './ai.js';
 import { loadPdf, pdfLib, isPdf } from './docview.js';
-import { uid } from './util.js';
+import { uid, dayOf } from './util.js';
 import { note as noteContacts } from './contacts.js';
 
 const fm = () => S.fm || { assets: [], docs: [] };
@@ -94,7 +94,7 @@ export async function readDoc(d, onProg = () => {}) {
     await S.store.patchItem(S.project.id, 'docs', d.id, patch);
     // the asset follows the document: problems make it "Revision required"; a clean warranty lifts "Not received" to "Partial" until a person confirms it
     if (isWarranty(d)) for (const id of docAssets) { const a = fm().assets.find(x => x.id === id); if (!a || !['Not received', 'Partial'].includes(a.status)) continue;
-      const st = problems.length ? 'Revision required' : 'Partial', note = `AI read ${now.slice(0, 10)} of "${d.title}": ${problems.length ? problems.join(' ') : 'no problems found; to be confirmed.'}`;
+      const st = problems.length ? 'Revision required' : 'Partial', note = `AI read ${dayOf(now)} of "${d.title}": ${problems.length ? problems.join(' ') : 'no problems found; to be confirmed.'}`;
       if (st !== a.status || !String(a.notes || '').includes(d.title)) await S.store.patchItem(S.project.id, 'assets', id, { status: st, notes: ((a.notes ? a.notes + ' | ' : '') + note).slice(0, 1500) }); }
     return { marks, problems };
   } finally { try { pdf.destroy(); } catch (e) {} }

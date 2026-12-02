@@ -3,7 +3,7 @@
 import { S, can } from './state.js';
 import * as Nav from './nav.js';
 import { warrantyExpiry, freqText } from './fm.js';
-import { $, esc, toast, busy, confirmBox, uid, compressImage, dataUrlToBlob, deliver, loadScript, safeName, stamp, natural, urlToDataUrl } from './util.js';
+import { $, esc, toast, busy, confirmBox, uid, compressImage, dataUrlToBlob, deliver, loadScript, safeName, stamp, natural, urlToDataUrl, dayOf } from './util.js';
 import { dictate, stopDictation, aiCall } from './ai.js';
 import { markup } from './photos.js';
 import * as FT from './filetext.js';
@@ -436,7 +436,7 @@ async function registers(doc) {
   const Wp = 841.89, Hp = 595.28, M = 32, hx = h => { const n = parseInt(h.slice(1), 16); return P.rgb((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); }, NV = hx(NAVY), GR = hx('#6a7886'), LN = hx('#d5dae1');
   const cl = t => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\n\x20-\x7e]/g, '');
   const wr = (t, font, sz, mw) => { const out = []; cl(t).split('\n').forEach(par => { let ln = ''; par.split(/\s+/).forEach(w => { const tr = ln ? ln + ' ' + w : w; if (font.widthOfTextAtSize(tr, sz) <= mw) ln = tr; else { if (ln) out.push(ln); ln = w; } }); if (ln) out.push(ln); }); return out.length ? out : ['']; };
-  const nz = s => { if (!s) return ''; const d = new Date(String(s).slice(0, 10) + 'T00:00'); return isNaN(d) ? s : d.toLocaleDateString('en-NZ', { day: '2-digit', month: 'short', year: 'numeric' }); };
+  const nz = s => { if (!s) return ''; const d = new Date(dayOf(s) + 'T00:00'); return isNaN(d) ? s : d.toLocaleDateString('en-NZ', { day: '2-digit', month: 'short', year: 'numeric' }); };
   let pg, y, title;
   const page = () => { pg = doc.addPage([Wp, Hp]); pg.drawRectangle({ x: 0, y: Hp - 46, width: Wp, height: 46, color: NV }); pg.drawText(cl(title), { x: M, y: Hp - 30, size: 15, font: fb, color: P.rgb(1, 1, 1) }); pg.drawText(cl((pr.name || '') + '  |  Facilities Guide'), { x: M, y: 16, size: 7.5, font: f, color: GR }); y = Hp - 70; };
   const table = (t, note, cols, rows) => { title = t; page(); if (note) { wr(note, f, 8.5, Wp - 2 * M).forEach(l => { pg.drawText(l, { x: M, y, size: 8.5, font: f, color: GR }); y -= 12; }); y -= 4; }

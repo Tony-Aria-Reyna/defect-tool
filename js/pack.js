@@ -1,7 +1,7 @@
 // Handover pack generator: FM Manual (property team), Home User Guide (residents), and a zip with every document linked.
 import { S } from './state.js';
 import { APP } from './config.js';
-import { $, esc, toast, modal, closeModal, busy, todayISO, nzDate, stamp, natural, safeName, deliver, loadScript, confirmBox } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, todayISO, nzDate, stamp, natural, safeName, deliver, loadScript, confirmBox, dayOf } from './util.js';
 import { can } from './state.js';
 import { buildPdf, buildXlsx } from './exports.js';
 
@@ -222,7 +222,7 @@ export async function archiveDialog() {
   if (!p.handoverExported) return toast('Generate and download the handover pack (with the documents bundled) first. Archiving removes the files from the cloud.', 8000);
   const hr = p.handoverRecord; if (hr && (hr.failed || hr.saved < hr.files)) return toast(`The last handover pack is missing ${hr.files - hr.saved} documents. Make a complete pack first.`, 8000);
   const endDnp = p.pcDate ? X.addFreq(p.pcDate, +(p.dnpMonths || 12), 'months') : ''; if (!endDnp || todayISO() < endDnp) return toast(endDnp ? `Archiving is held until the defects notification period ends (${nzDate(endDnp)}). The client still needs the documents until then.` : 'Set the practical completion date first: archiving is held until the defects notification period ends.', 9000);
-  modal(`<h2>Archive ${esc(p.name)}</h2><p>The handover pack was downloaded on <b>${esc(nzDate(String(p.handoverExported).slice(0, 10)))}</b>. Archiving:</p>
+  modal(`<h2>Archive ${esc(p.name)}</h2><p>The handover pack was downloaded on <b>${esc(nzDate(dayOf(p.handoverExported)))}</b>. Archiving:</p>
   <ul><li>removes ${Dd.length} document files (about ${mb.toFixed(0)} MB) and ${ph.length} defect photos from cloud storage;</li><li>keeps every record (defects, histories, assets, warranties, maintenance), so the project's track record stays;</li><li>hides the project from everyone except system administrators.</li></ul>
   <p class="note">This cannot be undone from the app. Check the downloaded pack opens and is stored in the client's system and your own records first.</p>
   <label class="f">Type the project name to confirm<input id="arN" placeholder="${esc(p.name)}"></label>

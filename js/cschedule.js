@@ -4,7 +4,7 @@
 // whom, and the documents the schedule lists as attached. Nothing is reworded: the schedule is the legal document.
 import { S, can } from './state.js';
 import * as DV from './docview.js';
-import { $, esc, toast, modal, closeModal, busy, uid, nzDate, natural } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, uid, nzDate, natural, todayISO } from './util.js';
 
 let X = {};
 export function init(ctx) { X = ctx; }
@@ -95,7 +95,7 @@ function toISO(t) { const m = /(\d{1,2}) (\w+) (\d{4})/.exec(t || ''); if (!m) r
 const respOf = f => f.who === 'IQP' ? (S.project.iqp || 'IQP') : f.who || 'To be assigned';
 function taskFor(s, f, cs) {
   // first one falls due one interval after the schedule was issued; the yearly IQP inspection a month before the BWoF, so the Form 12A is in hand
-  const base = cs.issued || new Date().toISOString().slice(0, 10); let due = X.addFreq(base, f.n, f.unit === 'days' ? 'weeks' : f.unit); if (f.unit === 'years' && f.n === 1 && f.who === 'IQP') due = X.addFreq(due, -1, 'months');
+  const base = cs.issued || todayISO(); let due = X.addFreq(base, f.n, f.unit === 'days' ? 'weeks' : f.unit); if (f.unit === 'years' && f.n === 1 && f.who === 'IQP') due = X.addFreq(due, -1, 'months');
   return { id: uid(), title: `${s.ss} ${s.name.split(/ that forms| for communicating| relating/)[0]}: ${f.label.toLowerCase()} ${f.kind.toLowerCase()}${f.who ? ' (' + (f.who === 'IQP' ? 'IQP' : f.who === 'Competent and qualified person' ? 'competent person' : 'owner') + ')' : ''}`,
     category: 'Compliance (BWoF)', ss: s.ss, system: SYS14, freqN: f.unit === 'days' ? 1 : f.n, freqUnit: f.unit === 'days' ? 'weeks' : f.unit, nextDue: due, responsible: respOf(f), standard: s.standard.replace(/\n/g, '; ').slice(0, 300),
     instructions: `From compliance schedule ${cs.number || ''} (page ${s.csPage}): ${f.text}\n\n${f.kind === 'Maintenance' ? s.maintenance : s.inspections}`, csFreq: f.label, csWho: f.who, created: new Date().toISOString(), createdBy: S.user.email };
