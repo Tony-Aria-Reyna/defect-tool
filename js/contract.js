@@ -7,7 +7,7 @@
 // Everything here is kept in the project's "contract" collection, which only project admins can read or write
 // (see firestore.rules): assessment notes and positions must never reach the contractor or consultants.
 import { S, can } from './state.js';
-import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, download } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, download, loadScript } from './util.js';
 import { aiCall } from './ai.js';
 import { addWD, wdBetween, REGIONS } from './workdays.js';
 import * as X2 from './contract2.js';
@@ -287,7 +287,7 @@ function actView() {
   const L = A.filter(a => (F.show === 'all' || actOpen(a)) && (!F.series || (a.series || []).includes(F.series)) && (!q || [a.ref, a.text, a.owner, a.cat].join(' ').toLowerCase().includes(q))).sort((a, b) => (a.owner || 'zz').localeCompare(b.owner || 'zz') || String(a.due || '9').localeCompare(String(b.due || '9')));
   const owners = {}; A.filter(actOpen).forEach(a => { const o = owners[a.owner || 'No owner'] = owners[a.owner || 'No owner'] || [0, 0]; o[0]++; if (overdue(a)) o[1]++; }); let last = null;
   body(`<div class="fbar"><input type="search" id="cQ" placeholder="Search actions…" value="${esc(F.q)}"><select id="cShow"><option value="open">Open</option><option value="all" ${F.show === 'all' ? 'selected' : ''}>All</option></select><select id="cSer"><option value="">All meetings</option>${SL.map(s => `<option ${F.series === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-    <button class="btn2 go" id="cNew">+ Action</button><button class="btn2" id="cImp">⬆ PCG data file (actions, decisions, NODs)</button><input type="file" id="cFile" accept=".json" hidden></div>
+    <button class="btn2 go" id="cNew">+ Action</button><button class="btn2" id="cSch">Action schedule</button><button class="btn2" id="cXl">Export</button><button class="btn2" id="cImp">⬆ PCG data file (actions, decisions, NODs)</button><input type="file" id="cFile" accept=".json" hidden></div>
     <p class="muted small">Open by owner: ${Object.entries(owners).sort((a, b) => b[1][0] - a[1][0]).map(([o, n]) => `<b>${esc(o)}</b> ${n[0]}${n[1] ? ` (${n[1]} overdue)` : ''}`).join(' · ') || 'none'}</p>
     ${L.length ? `<table class="ftable"><tr><th>Ref</th><th>Action</th><th>Due</th><th>Status</th><th class="hm">Meetings</th></tr>${L.map(a => { const g = (a.owner || 'No owner') !== last ? `<tr class="grp"><td colspan="5">${esc(a.owner || 'No owner')}</td></tr>` : ''; last = a.owner || 'No owner'; const u = (a.updates || []).slice(-1)[0];
       return g + `<tr class="click" data-id="${esc(a.id)}"><td><b>${esc(a.ref || '')}</b></td><td>${esc(a.text || '')}${u && u.note ? `<br><span class="muted small">${esc(nzDate(u.d))}: ${esc(u.note)}</span>` : ''}</td><td>${a.due ? (actOpen(a) && overdue(a) ? st(nzDate(a.due), 'bad') : esc(nzDate(a.due))) : st('No date', 'warn')}</td><td>${st(a.status || 'Open', actOpen(a) ? (a.status === 'Blocked' ? 'bad' : 'info') : 'ok')}</td><td class="hm small">${esc((a.series || []).join(', '))}</td></tr>`; }).join('')}</table>`
@@ -295,6 +295,9 @@ function actView() {
   $('cQ').oninput = e => { F.q = e.target.value; actView(); $('cQ').focus(); $('cQ').setSelectionRange(F.q.length, F.q.length); };
   $('cShow').onchange = e => { F.show = e.target.value; view(); }; $('cSer').onchange = e => { F.series = e.target.value; view(); };
   $('cNew').onclick = () => editAct(null); rowClick('#cBody tr[data-id]', editAct);
+  const what = `${F.show === 'all' ? 'All' : 'Open'} actions${F.series ? ', ' + F.series : ''}`;
+  $('cSch').onclick = () => outBox('Action schedule', actSchedule(L, 'action schedule, ' + nzDate(todayISO()), what + '.'), 'By owner, earliest date first. It follows the search and filters above.');
+  $('cXl').onclick = () => actExcel(L, `${S.project.name} - Actions ${todayISO()}`);
   $('cImp').onclick = () => $('cFile').click(); $('cFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPcg(f); };
 }
 function editAct(a, preset) {
@@ -302,6 +305,20 @@ function editAct(a, preset) {
   const spec = [{ k: 'ref', l: 'Ref' }, { k: 'status', l: 'Status', t: 'sel', L: ACT_ST }, { k: 'text', l: 'Action', t: 'ta', rows: 2 }, { k: 'owner', l: 'Owner (a named person)' }, { k: 'due', l: 'Due', t: 'date' }, { k: 'cat', l: 'Workstream' }, { k: 'raised', l: 'Raised', t: 'date' }, { k: 'notes', l: 'Notes', t: 'ta', rows: 2 }];
   const pick = `<p class="cser"><b>Reviewed at:</b> ${SL.map((s, i) => `<label><input type="checkbox" data-ser="${i}" ${(a.series || []).includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join(' ')}</p>${(a.updates || []).length ? `<div class="cbox">${a.updates.map(u => `<div class="small">${esc(nzDate(u.d))}${u.s ? ' (' + esc(u.s) + ')' : ''}: ${esc(u.status || '')}${u.note ? '. ' + esc(u.note) : ''}</div>`).join('')}</div>` : ''}`;
   editor(isNew ? 'New action' : `${a.ref} action`, spec, a, isNew, pick, n => { if (!n.text) { toast('Say what the action is'); return null; } if (!n.ref) n.ref = nextRef('action', 'A'); n.series = [...document.querySelectorAll('[data-ser]')].filter(x => x.checked).map(x => SL[+x.dataset.ser]); if (!actOpen(n) && !n.closed) n.closed = todayISO(); return n; }, 'action');
+}
+// A schedule of actions by owner: the working list after a meeting. Text for an email or the PCG report, Excel for sorting.
+const lastUp = a => (a.updates || []).slice(-1)[0];
+export function actSchedule(L, title, sub) {
+  const by = {}; L.forEach(a => (by[a.owner || 'No owner'] = by[a.owner || 'No owner'] || []).push(a)); const ord = Object.keys(by).sort((x, y) => (/^tony\b/i.test(y) - /^tony\b/i.test(x)) || x.localeCompare(y));
+  const line = (a, i) => { const u = lastUp(a); return `${i + 1}. ${a.ref} ${String(a.text || '').replace(/\s+/g, ' ').trim()} ${a.due ? `Due ${nzDate(a.due)}${actOpen(a) && overdue(a) ? ' (overdue)' : ''}.` : 'No date set.'}${actOpen(a) ? (a.status && a.status !== 'Open' ? ' ' + a.status + '.' : '') : ' ' + a.status + '.'}${u && u.note && u.note !== 'Raised' ? ` Last update ${nzDate(u.d)}: ${u.note}` : ''}`; };
+  return [`${S.project.name}: ${title}`, sub || '', `${L.length} ${L.length === 1 ? 'action' : 'actions'}, ${L.filter(a => actOpen(a) && overdue(a)).length} overdue, ${L.filter(a => actOpen(a) && !a.due).length} with no date.`, '',
+    ...ord.map(o => `${o.toUpperCase()} (${by[o].length})\n` + by[o].sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')) || String(a.ref).localeCompare(String(b.ref))).map(line).join('\n') + '\n')].filter((x, i) => i !== 1 || x).join('\n');
+}
+export async function actExcel(L, name) {
+  const H = ['Ref', 'Action', 'Owner', 'Due', 'Status', 'Workstream', 'Raised', 'Last update', 'Reviewed at', 'Notes'], rows = L.map(a => { const u = lastUp(a); return [a.ref || '', a.text || '', a.owner || '', a.due || '', a.status || 'Open', a.cat || '', a.raised || '', u && u.note ? `${u.d}: ${u.note}` : '', (a.series || []).join(', '), a.notes || '']; });
+  try { if (!window.XLSX) await loadScript('lib/xlsx.bundle.js'); const X = window.XLSX, ws = X.utils.aoa_to_sheet([H, ...rows]); ws['!cols'] = [8, 70, 26, 11, 12, 20, 11, 50, 26, 40].map(w => ({ wch: w })); ws['!autofilter'] = { ref: `A1:J${rows.length + 1}` };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Actions'); download(new Blob([X.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name + '.xlsx'); }
+  catch (e) { toast('Could not make the Excel file: ' + e.message, 6000); }
 }
 // The PCG Report Builder's data file: Client Action Register, Design and Decisions register and the NOD table.
 export function pcgItems(d, SL = seriesList()) {
@@ -327,11 +344,17 @@ async function importPcg(file) {
 /* --- Meetings: one run sheet per meeting, drawn from the same registers --- */
 function mtgView() {
   const SL = seriesList(), M = of('meeting').sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  body(`<div class="fbar"><span style="flex:1"></span>${SL.map((s, i) => `<button class="btn2 ${i ? '' : 'go'}" data-new="${i}">+ ${esc(s)} meeting</button>`).join('')}</div>
+  body(`<div id="mDrop" class="aedrop" style="margin-bottom:10px">Drop a meeting summary here (TicNote Word file, PDF or text), or <a href="#" id="mPick">choose a file</a>. It starts the meeting record with the summary in it, ready to be read into actions and decisions.<input type="file" id="mFile" accept=".docx,.pdf,.txt,.md,.msg,.eml" hidden></div>
+    <div class="fbar"><span style="flex:1"></span>${SL.map((s, i) => `<button class="btn2 ${i ? '' : 'go'}" data-new="${i}">+ ${esc(s)} meeting</button>`).join('')}</div>
     <p class="muted small">The three meetings work from the same actions, decisions, information and time registers, so a matter raised at the design and contractor meeting is already on the client's weekly list and in the PCG section. Each action says which meetings review it.</p>
     ${M.length ? `<table class="ftable"><tr><th>Date</th><th>Meeting</th><th>Record</th><th>Reviewed</th></tr>${M.map(m => { const r = recon(m); return `<tr class="click" data-id="${esc(m.id)}"><td><b>${esc(nzDate(m.date))}</b></td><td>${esc(m.series || '')}${m.title ? `<br><span class="muted small">${esc(m.title)}</span>` : ''}</td><td>${safeUrl(m.link) ? `<a href="${esc(m.link)}" target="_blank" rel="noopener">Open the recording ↗</a>` : '<span class="muted">No link</span>'}</td><td>${m.held ? (r.missed.length ? st(`${r.missed.length} of ${r.total} not updated`, 'warn') : st('All ' + r.total + ' updated', 'ok')) : st('Not held yet', 'grey')}</td></tr>`; }).join('')}</table>` : '<div class="empty2">No meetings yet. Start one from the buttons above: it opens with every open action for that meeting, the decisions outstanding and the clocks that are running.</div>'}`);
   document.querySelectorAll('[data-new]').forEach(b => b.onclick = async () => { const m = { id: uid(), kind: 'meeting', series: SL[+b.dataset.new], date: todayISO(), link: '', summary: '', held: false }; await save(m); runMeeting(m); });
   rowClick('#cBody tr[data-id]', runMeeting);
+  const take = async f => { let txt = ''; const b = busy('Reading the summary…'); try { txt = (await X2.fileText(f)).trim(); } catch (e) {} b.done(); if (!txt) return toast('Could not read any text from that file', 6000);
+    modal(`<h2>New meeting from a summary</h2><p class="muted small">${esc(f.name)}: ${txt.length.toLocaleString()} characters read.</p><div class="grid"><label class="f">Which meeting<select id="nmS">${SL.map(s => `<option ${/client/i.test(s) ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label><label class="f">Date held<input type="date" id="nmD" value="${todayISO()}"></label><label class="f full">Title<input id="nmT" value="${esc(f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').replace(/\s*summary\s*$/i, '').slice(0, 90))}"></label></div><div class="act"><button id="nmX">Cancel</button><button class="go" id="nmOk">Start the meeting record</button></div>`);
+    $('nmX').onclick = closeModal; $('nmOk').onclick = async () => { const m = { id: uid(), kind: 'meeting', series: $('nmS').value, date: $('nmD').value || todayISO(), title: $('nmT').value.trim(), link: '', summary: txt, held: false }; await save(m); closeModal(); runMeeting(m); }; };
+  const dz = $('mDrop'), cb = $('cBody'); cb.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; cb.ondragleave = e => { if (!cb.contains(e.relatedTarget)) dz.classList.remove('over'); }; cb.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) take(f); };
+  $('mPick').onclick = e => { e.preventDefault(); $('mFile').click(); }; $('mFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) take(f); };
 }
 export const forMeeting = m => of('action').filter(a => (a.series || []).includes(m.series) && (actOpen(a) || (a.updates || []).some(u => u.m === m.id)));
 // reconciliation: every action carried into a meeting must leave it with an update
@@ -350,8 +373,8 @@ function runMeeting(m) {
     <h3 class="sec">${isClient ? 3 : 2}. Decisions made, still to be actioned (${dMove.length})</h3>${li(dMove, d => `<b>${esc(d.ref)}</b> ${esc(d.text)} <span class="muted">${esc(d.stage)}${d.owner ? ', with ' + esc(d.owner) : ''}</span>`)}
     ${isDesign ? `<h3 class="sec">Information due or late (${I.length})</h3>${li(I, i => `<b>${esc(i.ref)}</b> ${esc(i.subject)} <span class="muted">${esc(i.owner || '')}</span> ${st(infoState(i).txt, infoState(i).cls)}`)}
     <h3 class="sec">Time: notices and claims (${T.length})</h3>${li(T, t => `<b>${esc(t.ref)}</b> ${esc(t.title)} <span class="muted">${esc(t.status)}${+t.daysClaimed ? ', ' + t.daysClaimed + ' Working Days claimed' : ', no period claimed'}</span>`)}` : ''}
-    <h3 class="sec">After the meeting</h3><label class="f full">Paste the TicNote summary here<textarea id="mS" rows="4" placeholder="Paste the summary or transcript. It is kept with the meeting.">${esc(m.summary || '')}</textarea></label>
-    <p><button class="btn2 sm" id="mAI">✨ Read the summary and propose updates</button> <button class="btn2 sm" id="mHand">Copy a hand-over for Claude</button> <button class="btn2 sm" id="mPaste">Paste Claude's reply</button> <span id="mSt" class="muted small"></span></p>
+    <h3 class="sec">After the meeting</h3>${(m.queries || []).length ? `<div class="cbox"><b>To check from the summary (${m.queries.length})</b><ol class="small" style="margin:4px 0 0 18px">${m.queries.map(q => `<li>${esc(q)}</li>`).join('')}</ol></div>` : ''}<label class="f full">Paste the TicNote summary here, or <a href="#" id="mSF">choose the file</a><input type="file" id="mSFile" accept=".docx,.pdf,.txt,.md" hidden><textarea id="mS" rows="4" placeholder="Paste the summary or transcript. It is kept with the meeting.">${esc(m.summary || '')}</textarea></label>
+    <p><button class="btn2 sm" id="mAI">✨ Read the summary and propose updates</button> <button class="btn2 sm" id="mHand">Copy a hand-over for Claude</button> <button class="btn2 sm" id="mPaste">Paste Claude's reply</button> <button class="btn2 sm go" id="mSch">Action schedule from this meeting</button> <span id="mSt" class="muted small"></span></p>
     <div class="act"><button id="mDel" class="warn">Delete</button><button id="mX">Close</button><button id="mOk" class="go">Save updates and mark as held</button></div>`, true);
   const keep = async held => { const stamp = todayISO(); m = { ...m, date: $('mD').value || m.date, title: $('mT').value.trim(), link: $('mL').value.trim(), summary: $('mS').value, held: held || m.held };
     for (const r of document.querySelectorAll('tr[data-a]')) { const a = all().find(x => x.id === r.dataset.a), stv = r.querySelector('[data-st]').value, note = r.querySelector('[data-note]').value.trim(), old = (a.updates || []).find(x => x.m === m.id);
@@ -362,13 +385,18 @@ function runMeeting(m) {
   $('mDel').onclick = async () => { if (!(await confirmBox('Delete this meeting record? Action updates made at it are kept.', 'Delete'))) return; await S.store.deleteItem(S.project.id, COLL, m.id); closeModal(); };
   $('mAdd').onclick = async () => { await keep(false); editAct(null, { series: [m.series], raised: m.date }); };
   document.querySelectorAll('[data-open]').forEach(x => x.onclick = async () => { await keep(false); openItem(all().find(y => y.id === x.dataset.open)); });
+  $('mSF').onclick = e => { e.preventDefault(); $('mSFile').click(); }; $('mSFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('mSt').textContent = 'Reading the file…'; try { const t = (await X2.fileText(f)).trim(); if (t) { $('mS').value = t; $('mSt').textContent = 'Summary read in. Now read it and propose updates.'; } else $('mSt').textContent = 'No text found in that file.'; } catch (x) { $('mSt').textContent = 'Could not read that file.'; } };
+  $('mSch').onclick = async () => { await keep(false); const L = of('action').filter(a => (a.updates || []).some(u => u.m === m.id));
+    if (!L.length) return toast('No actions were raised or updated at this meeting yet. Read the summary first.', 6000); const need = of('decision').filter(d => d.meeting === m.id && d.stage === 'Awaiting decision'), made = of('decision').filter(d => d.meeting === m.id && d.stage !== 'Awaiting decision');
+    const dl = (t, X) => X.length ? `\n${t} (${X.length})\n` + X.map((d, i) => `${i + 1}. ${d.ref} ${String(d.text || '').split('\n')[0]}${d.owner ? ' With ' + d.owner + '.' : d.madeBy ? ' ' + d.madeBy + '.' : ''}`).join('\n') + '\n' : '';
+    outBox('Action schedule', actSchedule(L, `action schedule from the ${m.series} meeting, ${nzDate(m.date)}`, m.title || '') + dl('DECISIONS NEEDED', need) + dl('DECISIONS MADE', made), 'Actions raised or updated at this meeting, by owner, then the decisions. Paste it into the follow-up email.'); };
   $('mAI').onclick = async () => { const txt = $('mS').value.trim(); if (!txt) return toast('Paste the summary first'); $('mSt').textContent = 'Reading…'; try { const ans = await aiCall(handover(m, txt)); await keep(false); propose(m, ans); } catch (e) { $('mSt').textContent = 'The AI helper could not read it: ' + e.message + '. Use the hand-over for Claude instead.'; } };
   $('mHand').onclick = async () => { const t = handover(m, $('mS').value.trim() || '[paste the TicNote summary here]'); try { await navigator.clipboard.writeText(t); toast('Copied. Paste it to Claude, then bring the reply back with "Paste Claude\'s reply".', 6000); } catch (e) { outBox('Hand-over for Claude', t, 'Copy this to Claude.'); } };
   $('mPaste').onclick = async () => { await keep(false); modal(`<h2>Paste Claude's reply</h2><textarea id="pjT" rows="12" style="width:100%" placeholder="Paste the reply, including the block that starts with {"></textarea><div class="act"><button id="pjX">Cancel</button><button class="go" id="pjOk">Read it</button></div>`, true); $('pjX').onclick = () => { closeModal(); runMeeting(m); }; $('pjOk').onclick = () => propose(m, $('pjT').value); };
 }
 // One instruction serves both the in-app AI helper and a paste into Claude: the reply is a single JSON block.
 export function handover(m, summary) { return X2.handoverText({ label: `${m.series} meeting held ${nzDate(m.date)}`, date: m.date, actions: forMeeting(m).filter(actOpen) }, summary); }
-const propose = (m, txt) => X2.applyReply({ id: m.id, date: m.date, label: `${m.series} meeting ${nzDate(m.date)}`, link: m.link, series: m.series }, txt, () => runMeeting(all().find(x => x.id === m.id) || m));
+const propose = (m, txt) => X2.applyReply({ id: m.id, date: m.date, label: `${m.series} meeting ${nzDate(m.date)}`, link: m.link, series: m.series }, txt, Q => runMeeting({ ...(all().find(x => x.id === m.id) || m), ...(Array.isArray(Q) && Q.length ? { queries: Q } : {}) }));
 
 /* --- outputs: plain text you can check and paste --- */
 export function outBox(title, text, hint) {
