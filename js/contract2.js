@@ -7,6 +7,7 @@
 //   Intake         drop a document or email; proposed register entries are approved one by one
 //   Letters and the evidence pack are written from the registers.
 // Admins only, like the rest of the section (see contract.js and firestore.rules).
+import { helperBody } from './helperauth.js';
 import { S } from './state.js';
 import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, download, loadScript, dayOf } from './util.js';
 import { aiCall } from './ai.js';
@@ -421,7 +422,7 @@ export const mailTag = () => String(cfg().mailTag || (S.project && S.project.nam
 export const inboxCount = () => (INBOX.list || []).length;
 async function helper(action, extra) {
   const h = S.ai || {}; if (!h.helperUrl) throw new Error('nohelper');
-  const r = await fetch(h.helperUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: h.helperKey || '', adminKey: (S.aiAdmin || {}).adminKey || '', action, ...(extra || {}) }), redirect: 'follow' });
+  const r = await fetch(h.helperUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: await helperBody(action, extra), redirect: 'follow' });
   let j; try { j = JSON.parse(await r.text()); } catch (e) { throw new Error('The helper sent back something unexpected'); } if (j.error) throw new Error(j.error); return j;
 }
 export async function inboxCheck(force) {

@@ -1,24 +1,30 @@
 // Resero Site - AI and email helper (Google Apps Script). The AI keys live in Script properties, never in the app or on GitHub.
-// UPDATING (version 4, Dec 2026: forwarded emails for the Contract section): paste this whole file over the old one, keep your own KEY line below, then:
-//   1. Project Settings > tick "Show appsscript.json" and paste helper/appsscript.json over it (it adds read access to the project data for the digest emails).
-//   2. Project Settings > Script properties > add ADMIN_KEY = any long random code. Enter the same code in the app: menu > AI > Admin key.
-//   3. Run authoriseHelper once and allow everything it asks for.
-//   4. Deploy > Manage deployments > edit > Version: New version > Deploy (the web address stays the same).
-// Setup: script.google.com > New project > paste this > change KEY below to any long random code > (optional) add CLAUDE_KEY from platform.claude.com to use Claude, with Gemini as the backup >
-// Project Settings > Script properties > add GEMINI_KEY = your key from aistudio.google.com >
-// Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone > copy the /exec address.
-// In the app: menu > Gemini > Helper web address = that address, Helper key = the KEY below.
-const KEY = 'change-me-to-a-long-random-code';
+// UPDATING TO VERSION 5 (Dec 2026: no shared key; each request is checked against the person's sign-in and project role):
+//   1. Update the app first (v3.22.3 or later sends the sign-in with every request). Then paste this whole file over the old one.
+//      Your old KEY line is no longer needed and can be deleted.
+//   2. Run authoriseHelper once and allow everything it asks for.
+//   3. Deploy > Manage deployments > edit > Version: New version > Deploy (the web address stays the same).
+//   4. In the app: menu > AI > Test. When it works, empty the Helper key and Admin key boxes and Save.
+//   5. Project Settings > Script properties: delete ADMIN_KEY (no longer used).
+// NEW SET-UP: script.google.com > New project (in the organisation's helper account, not a personal one) > paste this >
+// Project Settings > Script properties > add GEMINI_KEY (aistudio.google.com) and optionally CLAUDE_KEY (platform.claude.com) >
+// tick "Show appsscript.json" and paste helper/appsscript.json over it > run authoriseHelper >
+// Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone > copy the /exec address into the app (menu > AI > Helper web address).
+// "Anyone" only makes the address reachable: every request except ping must carry a valid sign-in for a member of the project.
+// Version 5 has no KEY. If an older copy of this file had a KEY line, it can be deleted.
 function doPost(e) {
   const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
   let b; try { b = JSON.parse(e.postData.contents); } catch (x) { return out({ error: 'bad request' }); }
-  if (b.key !== KEY) return out({ error: 'not allowed · helper key ends ' + KEY.slice(-4) });
   const props = PropertiesService.getScriptProperties();
-  // Jobs that change settings or send email need the admin key as well. Only project admins hold it; contractors' devices never get it.
-  // Until ADMIN_KEY is set in the Script properties, the everyday key still opens them (so nothing stops working before the switch).
+  // Version 5: no shared key. The app sends the signed-in person's Firebase ID token and the project id; the token is checked
+  // with Google, then the person's role is read from the project. The old KEY and ADMIN_KEY are no longer accepted for anything.
+  if (b.action === 'ping') return out({ ok: true, version: HELPER_VERSION, auth: 'token', hasKey: !!(props.getProperty('CLAUDE_KEY') || props.getProperty('GEMINI_KEY')), claude: !!props.getProperty('CLAUDE_KEY') });
+  let who; try { who = caller_(b); } catch (x) { return out({ error: 'not allowed: ' + x.message }); }
   const ADMIN_ACTIONS = ['inboxGet', 'inboxFile', 'inboxDone', 'sheetLink', 'summaryGet', 'summarySet', 'summaryTest', 'digestGet', 'digestSet', 'digestTest', 'mail'];
-  if (ADMIN_ACTIONS.indexOf(b.action) >= 0) { const ak = props.getProperty('ADMIN_KEY'); if (ak && b.adminKey !== ak) return out({ error: 'This needs the admin key (menu > AI > Admin key). Only project admins can do it.' }); }
-  if (b.action === 'ping') return out({ ok: true, version: HELPER_VERSION, adminKey: !!props.getProperty('ADMIN_KEY'), hasKey: !!(props.getProperty('CLAUDE_KEY') || props.getProperty('GEMINI_KEY')), claude: !!props.getProperty('CLAUDE_KEY'), gemini: !!props.getProperty('GEMINI_KEY') });
+  if (ADMIN_ACTIONS.indexOf(b.action) >= 0 && !who.admin) return out({ error: 'not allowed: only a project admin can do this' });
+  if (!who.admin && WRITE_ROLES.indexOf(who.role) < 0) return out({ error: 'not allowed: your role on this project cannot use the helper' });
+  if (b.action === 'ai' && !rateOk_(who.uid)) return out({ error: 'Too many AI requests in the last hour. Try again later.' });
+  if (b.action === 'digestSet' || b.action === 'digestGet' || b.action === 'digestTest') b.pid = who.pid;   // a person can only manage their own project's digest
   // ---- forwarded emails for the Contract section (admins only): read-only search of the script owner's Gmail for one project's tag ----
   if (b.action === 'inboxGet') { try { return out(Object.assign({ ok: true }, inboxGet_(b.tag))); } catch (x) { return out({ error: 'Could not read the mailbox: ' + x.message + '. After updating the helper, run authoriseHelper once.' }); } }
   if (b.action === 'inboxFile') { try { return out(Object.assign({ ok: true }, inboxFile_(b.id, b.n))); } catch (x) { return out({ error: 'Could not fetch the attachment: ' + x.message }); } }
@@ -106,7 +112,7 @@ function claudeCall_(key, model, b) {
 const SUMMARY_TZ = 'Pacific/Auckland';
 const APP_URL = 'https://tony-aria-reyna.github.io/defect-tool/';
 const ALL_SCOPES = ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/script.send_mail', 'https://www.googleapis.com/auth/script.scriptapp', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/datastore', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/userinfo.email'];
-const HELPER_VERSION = 4;
+const HELPER_VERSION = 5;
 // Who gets the summary and when is set from the app (menu > Update the contractor's spreadsheet > Daily summary email) and kept in Script properties.
 function summaryConfig_() { const p = PropertiesService.getScriptProperties(); let to = []; try { to = JSON.parse(p.getProperty('SUMMARY_TO') || '[]'); } catch (e) {} return { to: to, hour: parseInt(p.getProperty('SUMMARY_HOUR') || '16', 10), days: summaryDays_(), on: ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'dailySummary') }; }
 function summarySet_(b) { const p = PropertiesService.getScriptProperties(); const to = (b.to || []).map(x => String(x).trim().toLowerCase()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).slice(0, 20); const hour = Math.max(0, Math.min(23, parseInt(b.hour == null ? 16 : b.hour, 10) || 0)); p.setProperty('SUMMARY_TO', JSON.stringify(to)); p.setProperty('SUMMARY_HOUR', String(hour)); if (b.days) { const dd = b.days.map(Number).filter(x => x >= 1 && x <= 7); p.setProperty('SUMMARY_DAYS', JSON.stringify(dd.length ? dd : [1, 2, 3, 4, 5])); } ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dailySummary').forEach(t => ScriptApp.deleteTrigger(t)); if (b.on && to.length) ScriptApp.newTrigger('dailySummary').timeBased().everyDays(1).atHour(hour).nearMinute(0).inTimezone(SUMMARY_TZ).create(); return summaryConfig_(); }
@@ -282,3 +288,29 @@ function inboxGet_(t) {
 }
 function inboxFile_(id, n) { const m = GmailApp.getMessageById(String(id)); if (!m) throw new Error('message not found'); const a = m.getAttachments({ includeInlineImages: false })[+n || 0]; if (!a) throw new Error('no such attachment'); if (a.getSize() > 15 * 1024 * 1024) throw new Error('larger than 15 MB: save it from the email and drop it in instead'); return { name: a.getName(), mime: a.getContentType(), data: Utilities.base64Encode(a.getBytes()) }; }
 function inboxDone_(t, id, undo) { const tag = inboxTag_(t), p = PropertiesService.getScriptProperties(); let f = inboxFiled_(tag).filter(x => x !== String(id)); if (!undo) f.push(String(id)); f = f.slice(-400); p.setProperty('FILED_' + tag, JSON.stringify(f)); return f.length; }
+
+
+// ---- who is calling (version 5) ----
+// The web API key is the app's public Firebase key (js/config.js); it identifies the project to Google and is not a secret.
+const FIREBASE_WEB_KEY = 'AIzaSyC90m5Wetwm6o9YfYuR6An7Sx-yDmatRoQ';
+const WRITE_ROLES = ['admin', 'editor', 'contractor', 'client', 'inspector'];
+function caller_(b) {
+  const tok = String(b.idToken || ''), pid = String(b.pid || '');
+  if (!tok) throw new Error('sign in to the app again, then retry (the app needs updating if this keeps happening)');
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(pid)) throw new Error('no project');
+  const cache = CacheService.getScriptCache(), ck = 'who_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, tok + '|' + pid)).slice(0, 40);
+  const hit = cache.get(ck); if (hit) return JSON.parse(hit);
+  // Google checks the token's signature and expiry and returns the account it belongs to
+  const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_WEB_KEY, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: tok }), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('your sign-in has expired, sign in again');
+  const u = (JSON.parse(r.getContentText()).users || [])[0]; if (!u || !u.localId) throw new Error('unknown account');
+  const uid = u.localId;
+  let sup = false; try { sup = (fsGet_('system/admins').uids || []).indexOf(uid) >= 0; } catch (x) {}
+  let role = ''; try { const p = fsGet_('projects/' + pid); role = (p.members || {})[uid] || ''; } catch (x) {}
+  if (!role && !sup) throw new Error('you are not a member of this project');
+  const who = { uid: uid, email: String(u.email || '').toLowerCase(), verified: !!u.emailVerified, pid: pid, role: role, admin: sup || role === 'admin' };
+  cache.put(ck, JSON.stringify(who), 300);
+  return who;
+}
+// At most 120 AI requests per person per hour, so a leaked sign-in cannot run up the AI bill.
+function rateOk_(uid) { const c = CacheService.getScriptCache(), k = 'rate_' + uid + '_' + Math.floor(Date.now() / 3600000), n = Number(c.get(k) || 0); if (n >= 120) return false; c.put(k, String(n + 1), 3700); return true; }
