@@ -84,7 +84,7 @@ async function firebaseStore() {
     async reloadUser() { try { await U.reload(auth.currentUser); user = auth.currentUser; await auth.currentUser.getIdToken(true); } catch (e) {} return !!(auth.currentUser && auth.currentUser.emailVerified); },
     async resetPassword(email) { await U.sendPasswordResetEmail(auth, email, { url: location.origin + location.pathname }); },
     async getLibrary(name) { try { const s = await readDoc(D('library', name)); return s.exists() ? (s.data().items || []) : []; } catch (e) { return []; } },
-    async addToLibrary(name, item) { await localWrite(F.setDoc(D('library', name), { items: F.arrayUnion(JSON.parse(JSON.stringify(item))), updated: new Date().toISOString() }, { merge: true })); },
+    async addToLibrary(name, item, pid) { await localWrite(F.setDoc(D('library', name), { items: F.arrayUnion(JSON.parse(JSON.stringify(item))), updated: new Date().toISOString(), pid: pid || '' }, { merge: true })); },   // the rules check the sender is an admin or editor of that project
     async signOut() { await U.signOut(auth); },
     async isSuper() {
       if (superCache !== null) return superCache;

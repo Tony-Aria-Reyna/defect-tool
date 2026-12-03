@@ -15,7 +15,8 @@ service firebase.storage {
     function canUpload(pid) { return request.auth != null && (isSuper() || roleOf(pid) in ['admin', 'editor', 'contractor', 'client', 'inspector']); }
     function canDelete(pid) { return request.auth != null && (isSuper() || roleOf(pid) in ['admin', 'editor']); }
     function isAdmin(pid) { return request.auth != null && (isSuper() || roleOf(pid) == 'admin'); }
-    function restrictedOk(pid) { return isAdmin(pid) || (canRead(pid)
+    // access granted by an email address or domain needs that address confirmed (the same test as firestore.rules)
+    function restrictedOk(pid) { return isAdmin(pid) || (canRead(pid) && request.auth.token.email_verified == true
       && firestore.get(/databases/(default)/documents/projects/$(pid)).data.get('restrictedTo', []).hasAny([request.auth.token.email.lower(), request.auth.token.email.lower().split('@')[1]])); }
 
     // Restricted documents (credentials, bonds, guarantees, insurances): admins and the people the project lists

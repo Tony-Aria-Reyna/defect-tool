@@ -69,6 +69,8 @@ export async function urlToDataUrl(u) { if (u.startsWith('data:')) return u; con
 
 // Library loader (vendored copies in /lib, so it works offline once installed)
 export function loadScript(u) { return new Promise((res, rej) => { if (document.querySelector(`script[data-src="${u}"]`)) return res(); const s = document.createElement('script'); s.src = u; s.dataset.src = u; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + u)); document.head.appendChild(s); }); }
+// Spreadsheets people upload are read with the current SheetJS (lib/xlsx-read.js, window.XLSXR). The older styled build is kept for writing exports only.
+export async function xlsxReader() { if (!window.XLSXR) await loadScript('lib/xlsx-read.js'); return window.XLSXR; }
 
 // Delivery: download on desktop, Share / Save on phones (as in the Site Plan Builder)
 export function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }

@@ -1,7 +1,7 @@
 // Admin areas: project settings, users, plans, room boundaries, import, Gemini settings.
 import { S, can, SECTIONS, saveLocal, withDefaults, unitList, sevLabel, sevMatch, sevDefault } from './state.js';
 import { DEFAULTS, ROLES, ROLE_HELP, APP } from './config.js';
-import { $, esc, toast, modal, closeModal, busy, confirmBox, opts, uid, compressImage, dataUrlToBlob, natural, todayISO, loadScript, centroid, pointInPoly, polyArea, loadImage, download, dayOf } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, confirmBox, opts, uid, compressImage, dataUrlToBlob, natural, todayISO, loadScript, xlsxReader, centroid, pointInPoly, polyArea, loadImage, download, dayOf } from './util.js';
 import { aiCall } from './ai.js';
 import * as Nav from './nav.js';
 import * as Faces from './faces.js';
@@ -976,7 +976,7 @@ const MAP_FIELDS = [['extRef', 'Reference / number', /^(obs|no|ref|item|#|id)/i]
 export async function importSheet(file) {
   const b = busy('Reading the file…');
   try {
-    if (!window.XLSX) await loadScript('lib/xlsx.bundle.js');
+    const XLSX = await xlsxReader();
     const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true }); b.done();
     // The contractor's own register (Unit | Description | Contractor | Interior/Exterior | Completed) with its items already in the app:
     // this is an update of that register, not a fresh import, so offer that first.

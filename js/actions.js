@@ -1,7 +1,7 @@
 // Actions: practical completion conditions, Council CCC RFI items and other close-out actions, kept in the app so the
 // PC status report can show them. Also the two "bring the pack registers in" imports (Action Register, Warranty Requirements Register).
 import { S, can } from './state.js';
-import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, loadScript, safeName } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, loadScript, xlsxReader, safeName } from './util.js';
 import { aiCall } from './ai.js';
 import * as DV from './docview.js';
 import * as FT from './filetext.js';
@@ -119,9 +119,9 @@ function edit(a) {
   if ($('aeDel')) $('aeDel').onclick = async () => { if (!(await confirmBox(`Delete ${a.ref}? This cannot be undone.`, 'Delete'))) return; await S.store.deleteItem(S.project.id, 'actions', a.id); closeModal(); };
 }
 async function sheetRows(file, want) {
-  if (!window.XLSX) await loadScript('lib/xlsx.bundle.js');
-  const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-  for (const name of wb.SheetNames) { const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true }), h = rows.findIndex(r => want.every(w => r.some(c => String(c).trim().toLowerCase().startsWith(w)))); if (h >= 0) return { head: rows[h].map(c => String(c).trim().toLowerCase()), rows: rows.slice(h + 1) }; }
+  const XR = await xlsxReader();
+  const wb = XR.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  for (const name of wb.SheetNames) { const rows = XR.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true }), h = rows.findIndex(r => want.every(w => r.some(c => String(c).trim().toLowerCase().startsWith(w)))); if (h >= 0) return { head: rows[h].map(c => String(c).trim().toLowerCase()), rows: rows.slice(h + 1) }; }
   return null;
 }
 // The Action Register workbook from the handover pack: Ref, Category, Action required, Council RFI comment / detail, Responsible, Priority, Status, Due date, Date closed, Notes.

@@ -9,7 +9,7 @@
 // Admins only, like the rest of the section (see contract.js and firestore.rules).
 import { helperBody } from './helperauth.js';
 import { S } from './state.js';
-import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, download, loadScript, dayOf } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, download, loadScript, xlsxReader, dayOf } from './util.js';
 import { aiCall } from './ai.js';
 import * as FT from './filetext.js';
 import { isWD, isoOf, addWD } from './workdays.js';
@@ -118,7 +118,7 @@ async function importProg(file) {
   let acts, issued = '';
   try {
     if (/\.xml$/i.test(file.name)) ({ acts, issued } = mspdiActs(await file.text()));
-    else { let rows; if (/\.csv$/i.test(file.name)) rows = csvRows(await file.text()); else { if (!window.XLSX) await loadScript('lib/xlsx.bundle.js'); const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); rows = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true }); } acts = progActs(rows); }
+    else { let rows; if (/\.csv$/i.test(file.name)) rows = csvRows(await file.text()); else { const XR = await xlsxReader(); const wb = XR.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); rows = XR.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true }); } acts = progActs(rows); }
   } catch (e) { return toast('Could not read that file: ' + e.message, 6000); }
   if (!acts.length) return toast('No activities found. The file needs Name and Finish columns.', 7000);
   editProg({ id: uid(), kind: 'prog', name: file.name.replace(/\.[^.]+$/, ''), issued: issued || today(), baseline: !progs().length, acts }, true);

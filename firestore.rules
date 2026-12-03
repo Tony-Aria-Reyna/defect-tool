@@ -31,8 +31,11 @@ service cloud.firestore {
     function may(pid, s) { return isSuper() || roleOf(pid) == 'admin' || secs(pid).size() == 0 || secs(pid).hasAny(s); }
     function personSrc(pid) { return proj(pid).get('access', {}).get('people', {}).get(myEmail(), {}).get('sources', []); }
     function scope(pid) { return personSrc(pid).size() > 0 ? personSrc(pid) : orgAcc(pid).get('sources', proj(pid).get('orgScopes', {}).get(myDomain(), [])); }
-    // restricted documents: admins, plus the addresses or email domains listed in the project's restrictedTo
-    function restrictedOk(pid) { return isAdmin(pid) || (isMember(pid) && proj(pid).get('restrictedTo', []).hasAny([myEmail(), myDomain()])); }
+    // restricted documents: admins, plus the addresses or email domains listed in the project's restrictedTo.
+    // This is access GRANTED by an email address, so the address must be confirmed: a sign-in that only claims an address gets nothing.
+    // (The section and register limits above only ever take access away, and people who joined with the key from their invitation
+    // link before confirming their email must keep working, so those do not ask for a confirmed address.)
+    function restrictedOk(pid) { return isAdmin(pid) || (verified() && isMember(pid) && proj(pid).get('restrictedTo', []).hasAny([myEmail(), myDomain()])); }
     // a history list may only grow: every earlier entry must still be there, unchanged
     function histKept() { return !changed().hasAny(['history'])
       || (request.resource.data.history.size() >= resource.data.get('history', []).size()
@@ -48,11 +51,14 @@ service cloud.firestore {
       allow write: if false;            // edit in the Firebase console only
     }
 
-    // Shared library across all Resero projects (typical defects). Any signed-in user can read; editors add to it.
+    // Shared library across all Resero projects (typical defects). Any signed-in user can read. Only an admin or editor of a
+    // project adds to it, one item at a time: the write names the project (pid) it was made from, and that is checked here.
+    // Someone who has merely created a sign-in, and belongs to no project, cannot write to it.
+    function libWriter() { return request.resource.data.get('pid', '') is string && request.resource.data.get('pid', '').size() > 0 && canEdit(request.resource.data.pid); }
     match /library/{doc} {
       allow read: if signed();
-      allow create: if isSuper() || (verified() && request.resource.data.keys().hasOnly(['items', 'updated']) && request.resource.data.get('items', []).size() <= 1);
-      allow update: if isSuper() || (verified() && changed().hasOnly(['items', 'updated'])
+      allow create: if isSuper() || (libWriter() && request.resource.data.keys().hasOnly(['items', 'updated', 'pid']) && request.resource.data.get('items', []).size() <= 1);
+      allow update: if isSuper() || (libWriter() && changed().hasOnly(['items', 'updated', 'pid'])
         && request.resource.data.items.size() >= resource.data.get('items', []).size()
         && request.resource.data.items.size() <= resource.data.get('items', []).size() + 1
         && request.resource.data.items.hasAll(resource.data.get('items', [])));
@@ -75,7 +81,8 @@ service cloud.firestore {
     function clockOk() { return isSuper() || (verified() && myDomain() == 'reseroproperty.co.nz'
       && (!exists(/databases/$(db)/documents/settings/timeclock) || clockAcc().get('mode', 'everyone') == 'everyone' || myEmail() in clockAcc().get('emails', []))); }
     match /settings/timeclock {
-      allow read: if signed();
+      // it lists staff email addresses, so only Resero Property staff (a confirmed address) and system administrators read it
+      allow read: if isSuper() || (verified() && myDomain() == 'reseroproperty.co.nz');
       allow write: if isSuper();
     }
     match /timesheets/{uid} {

@@ -4,7 +4,7 @@
 // comes back is their own file with only those cells changed (formatting, logo, filters and every other row are untouched).
 import { helperBody } from './helperauth.js';
 import { S, can, sevDefault, selfClose } from './state.js';
-import { $, esc, toast, modal, closeModal, busy, loadScript, download, todayISO } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, loadScript, xlsxReader, download, todayISO } from './util.js';
 let X = {}; export function init(ctx) { X = ctx; }
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const isDone = v => /^(y|yes|completed?|done|✓|✔|x)$/i.test(String(v || '').trim());
@@ -130,7 +130,7 @@ function matchRows(rows) {
   return { rows, reworded, closeInApp, markInSheet, newInSheet, newInApp, yes, matched: rows.filter(r => r.d).length };
 }
 export async function compare(file) {
-  if (!window.XLSX) await loadScript('lib/xlsx.bundle.js'); if (!window.JSZip) await loadScript('lib/jszip.min.js');
+  const XLSX = await xlsxReader(); if (!window.JSZip) await loadScript('lib/jszip.min.js');
   const buf = await file.arrayBuffer(), wb = XLSX.read(buf, { type: 'array' }), ws = wb.Sheets[wb.SheetNames[0]], rng = XLSX.utils.decode_range(ws['!ref']);
   const cell = (r, c) => { const v = ws[XLSX.utils.encode_cell({ r, c })]; return v ? String(v.w != null ? v.w : v.v).trim() : ''; };
   return { file, buf, ...matchRows(rowsFrom(cell)(rng.s.r, rng.e.r)) };

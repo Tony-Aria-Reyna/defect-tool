@@ -10,7 +10,7 @@ const P = 'p1';
 const seed = async () => env.withSecurityRulesDisabled(async ctx => {
   const db = ctx.firestore();
   await setDoc(doc(db, 'system/admins'), { uids: ['super'] });
-  await setDoc(doc(db, 'projects', P), { name: 'T', memberUids: ['adm', 'ed', 'con', 'mm', 'cli', 'vm', 'lim', 'fm', 'ins'], members: { adm: 'admin', ed: 'editor', con: 'contractor', mm: 'editor', cli: 'viewer', vm: 'editor', lim: 'editor', fm: 'client', ins: 'inspector' },
+  await setDoc(doc(db, 'projects', P), { name: 'T', memberUids: ['adm', 'ed', 'con', 'mm', 'cli', 'vm', 'lim', 'fm', 'ins', 'nvc'], members: { adm: 'admin', ed: 'editor', con: 'contractor', mm: 'editor', cli: 'viewer', vm: 'editor', lim: 'editor', fm: 'client', ins: 'inspector', nvc: 'client' },
     access: { orgs: { 'mm.co.nz': { sections: ['dash', 'defects'], sources: ['MM'] } }, people: { 'vm@client.co.nz': { sections: ['defects', 'guide'], sources: ['Residents'] }, 'lim@resero.co.nz': { sections: ['defects'] } } },
     restrictedTo: ['client.co.nz'], selfCloseSources: ['Miles list'], seq: 3 });
   await setDoc(doc(db, `projects/${P}/defects/D-1`), { source: 'PC', status: 'Open', history: [{ t: '1', who: 'a', txt: 'Raised' }], createdBy: 'adm@resero.co.nz', updatedBy: 'adm@resero.co.nz' });
@@ -26,6 +26,7 @@ const seed = async () => env.withSecurityRulesDisabled(async ctx => {
   await setDoc(doc(db, `projects/${P}/log/l1`), { email: 'x' });
   await setDoc(doc(db, `projects/${P}/contract/t1`), { kind: 'time', ref: 'NOD #4', assessment: 'Notice out of time' });
   await setDoc(doc(db, 'library/typicals'), { items: [{ t: 'A' }, { t: 'B' }] });
+  await setDoc(doc(db, 'projects', 'p2'), { name: 'Other', memberUids: ['oth'], members: { oth: 'admin' } });
   const st = ctx.storage();
   await uploadBytes(ref(st, `projects/${P}/restricted/r1/bond.pdf`), new Uint8Array([1, 2, 3]));
   await uploadBytes(ref(st, `projects/${P}/docs/doc1/deed.pdf`), new Uint8Array([1]));
@@ -36,6 +37,8 @@ const U = { fm: who('fm', 'fm@client.co.nz'), ins: who('ins', 'ins@mm.co.nz'), a
 // people who created a password but never confirmed their email (the confirmation went to junk)
 U.nv = env.authenticatedContext('nv', { email: 'nick@miles.co.nz', email_verified: false });
 U.nv2 = env.authenticatedContext('nv2', { email: 'other@miles.co.nz', email_verified: false });
+// a project member whose sign-in claims an address on the restricted list but has never confirmed it
+U.nvc = env.authenticatedContext('nvc', { email: 'someone@client.co.nz', email_verified: false });
 const db = u => U[u].firestore(), st = u => U[u].storage(), D = (u, p) => doc(db(u), p);
 let pass = 0, fail = 0;
 const t = async (name, fn) => { try { await fn(); pass++; console.log('ok    ' + name); } catch (e) { fail++; console.log('FAIL  ' + name + ' :: ' + String(e && e.message || e).split('\n')[0]); } };
@@ -47,6 +50,8 @@ await t('admin reads a restricted document', () => ok(getDoc(D('adm', pp('rdocs/
 await t('contractor cannot read a restricted document', () => no(getDoc(D('con', pp('rdocs/r1')))));
 await t('editor outside the allowed list cannot read a restricted document', () => no(getDoc(D('ed', pp('rdocs/r1')))));
 await t('client domain on the allowed list reads a restricted document', () => ok(getDoc(D('cli', pp('rdocs/r1')))));
+await t('a member claiming an allowed domain without a confirmed email cannot read a restricted document', () => no(getDoc(D('nvc', pp('rdocs/r1')))));
+await t('that unconfirmed member still reads the ordinary documents', () => ok(getDoc(D('nvc', pp('docs/doc1')))));
 await t('contractor cannot list restricted documents', () => no(getDocs(collection(db('con'), pp('rdocs')))));
 await t('admin writes a restricted document', () => ok(setDoc(D('adm', pp('rdocs/r2')), { title: 'Insurance' })));
 await t('client cannot write a restricted document', () => no(setDoc(D('cli', pp('rdocs/r3')), { title: 'x' })));
@@ -66,6 +71,14 @@ await t('staff cannot change who may use the time clock', () => no(setDoc(D('rp'
 await t('a system administrator limits the time clock to named people', () => ok(setDoc(D('sup0', 'settings/timeclock'), { mode: 'list', emails: ['tony@reseroproperty.co.nz'] })));
 await t('a named person still uses it', () => ok(setDoc(D('rp', 'timesheets/rp'), { on: true })));
 await t('a staff member who is not named cannot', () => no(setDoc(D('rp2', 'timesheets/rp2'), { on: true })));
+// who may read the time clock list (it holds staff email addresses)
+U.rpnv = env.authenticatedContext('rpnv', { email: 'new@reseroproperty.co.nz', email_verified: false });
+await t('Resero Property staff read the time clock list', () => ok(getDoc(D('rp2', 'settings/timeclock'))));
+await t('a system administrator reads the time clock list', () => ok(getDoc(D('sup0', 'settings/timeclock'))));
+await t('a project admin from another organisation cannot read the time clock list', () => no(getDoc(D('adm', 'settings/timeclock'))));
+await t('a contractor cannot read the time clock list', () => no(getDoc(D('con', 'settings/timeclock'))));
+await t('a stranger with a sign-in cannot read the time clock list', () => no(getDoc(D('rnd', 'settings/timeclock'))));
+await t('a Resero Property address that is not confirmed cannot read the time clock list', () => no(getDoc(D('rpnv', 'settings/timeclock'))));
 await t('an editor saves company details for a deed', () => ok(updateDoc(D('ed', 'projects/' + P), { directory: [{ id: 'c1', company: 'ZR', legal: 'ZR Foundation Ltd', deedWorks: 'Foundations', deedPeriod: '20' }] })));
 await t('a contractor cannot change the company directory', () => no(updateDoc(D('con', 'projects/' + P), { directory: [] })));
 await t('an editor cannot change other settings with the directory', () => no(updateDoc(D('ed', 'projects/' + P), { directory: [], contractor: 'X' })));
@@ -79,9 +92,20 @@ await t('a transmittal cannot be changed', () => no(updateDoc(D('adm', pp('sent/
 await t('a contractor cannot record a transmittal', () => no(setDoc(D('con', pp('sent/s2')), { what: 'x', by: 'con@gmail.com' })));
 await t('contractor cannot close an item that is not on its own list', () => no(updateDoc(D('con', pp('defects/D-1')), { status: 'Closed' })));
 // shared library
-await t('a signed-in user adds one typical defect', () => ok(updateDoc(D('rnd', 'library/typicals'), { items: arrayUnion({ t: 'C' }) })));
+await t('an editor adds one typical defect, naming their project', () => ok(updateDoc(D('ed', 'library/typicals'), { items: arrayUnion({ t: 'C' }), pid: P })));
+await t('a project admin adds one too', () => ok(updateDoc(D('adm', 'library/typicals'), { items: arrayUnion({ t: 'C2' }), pid: P })));
+await t('a stranger with a confirmed sign-in cannot add to the library', () => no(updateDoc(D('rnd', 'library/typicals'), { items: arrayUnion({ t: 'X' }) })));
+await t('a stranger cannot add by naming a project they are not in', () => no(updateDoc(D('rnd', 'library/typicals'), { items: arrayUnion({ t: 'X' }), pid: P })));
+await t('an editor cannot start a library list without naming a project', () => no(setDoc(D('ed', 'library/unnamed'), { items: [{ t: 'First' }], updated: 'now' })));
+await t('an editor of one project cannot add by naming another project', () => no(updateDoc(D('ed', 'library/typicals'), { items: arrayUnion({ t: 'X' }), pid: 'p2' })));
+await t('an editor cannot add by naming a project that does not exist', () => no(updateDoc(D('ed', 'library/typicals'), { items: arrayUnion({ t: 'X' }), pid: 'nope' })));
+await t('a contractor cannot add to the library', () => no(updateDoc(D('con', 'library/typicals'), { items: arrayUnion({ t: 'X' }), pid: P })));
+await t('a viewer cannot add to the library', () => no(updateDoc(D('cli', 'library/typicals'), { items: arrayUnion({ t: 'X' }), pid: P })));
+await t('an editor starts a new library list with one item', () => ok(setDoc(D('ed', 'library/newlist'), { items: [{ t: 'First' }], updated: 'now', pid: P })));
+await t('a stranger cannot start a new library list', () => no(setDoc(D('rnd', 'library/other'), { items: [{ t: 'First' }], updated: 'now' })));
+await t('everyone signed in still reads the library', () => ok(getDoc(D('con', 'library/typicals'))));
 await t('nobody but a system admin removes typical defects', () => no(setDoc(D('rnd', 'library/typicals'), { items: [{ t: 'A' }] })));
-await t('two at once is refused', () => no(updateDoc(D('rnd', 'library/typicals'), { items: arrayUnion({ t: 'D' }, { t: 'E' }) })));
+await t('two at once is refused', () => no(updateDoc(D('ed', 'library/typicals'), { items: arrayUnion({ t: 'D' }, { t: 'E' }), pid: P })));
 await t('a user cannot delete the library', () => no(deleteDoc(D('rnd', 'library/typicals'))));
 await t('a system admin can tidy the library', () => ok(setDoc(D('sup', 'library/typicals'), { items: [{ t: 'A' }] })));
 // change log
@@ -142,6 +166,8 @@ await t('admin reads the admin key', () => ok(getDoc(D('adm', pp('private/admin'
 await t('admin opens a restricted file', () => ok(getBytes(ref(st('adm'), pp('restricted/r1/bond.pdf')))));
 await t('contractor cannot open a restricted file', () => no(getBytes(ref(st('con'), pp('restricted/r1/bond.pdf')))));
 await t('client domain opens a restricted file', () => ok(getBytes(ref(st('cli'), pp('restricted/r1/bond.pdf')))));
+await t('a member claiming an allowed domain without a confirmed email cannot open a restricted file', () => no(getBytes(ref(st('nvc'), pp('restricted/r1/bond.pdf')))));
+await t('that unconfirmed member still opens an ordinary document file', () => ok(getBytes(ref(st('nvc'), pp('docs/doc1/deed.pdf')))));
 await t('contractor opens an ordinary document file', () => ok(getBytes(ref(st('con'), pp('docs/doc1/deed.pdf')))));
 await t('a stranger cannot open a document file', () => no(getBytes(ref(st('rnd'), pp('docs/doc1/deed.pdf')))));
 await t('client uploads a defect photo', () => ok(uploadBytes(ref(st('fm'), pp('photos/R-9/p1.jpg')), new Uint8Array([1]), { contentType: 'image/jpeg' })));
