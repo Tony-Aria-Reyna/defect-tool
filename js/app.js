@@ -25,6 +25,7 @@ import * as Search from './search.js';
 import * as Setup from './setup.js';
 import * as Try from './tryit.js';
 import * as Clock from './timer.js';
+import * as Mail from './mailout.js';
 const SURFACES = ['Floor', 'Wall', 'Ceiling', 'Exterior cladding', 'Roof', 'Joinery', 'Services'];
 
 let PV;                // plan viewer
@@ -884,7 +885,7 @@ export function openEditor(d, isNew, isDraft) {
   drawLoc(); renderPhotos();
   $('edDel').style.display = isNew || !can.admin() ? 'none' : ''; $('edSave').style.display = ro ? 'none' : '';
   $('edCancel').textContent = ro ? 'Close' : 'Cancel';
-  $('edSend').style.display = isNew ? 'none' : '';
+  $('edSend').style.display = isNew ? 'none' : ''; $('edMail').style.display = isNew ? 'none' : '';
   if (!$('sheet').classList.contains('show')) Nav.open('editor', () => closeEditor());
   $('sheet').classList.add('show');
   // straight after a pin is dropped the cursor goes into the title, so typing or dictating can start at once
@@ -1050,6 +1051,7 @@ async function saveEditor() {
       await S.store.updateDefect(pid, d.id, patch, newH);
     }
     S.sel = d.id; b.done(d.id); netbar();
+    if (E.isNew) setTimeout(() => Mail.offerEmail(d.id, mailCtx(d)), 400);   // a quiet offer to email it; ignored, it goes away
   } catch (e) { console.error(e); b.fail(friendly(e)); }
 }
 async function deleteDefect() {
@@ -1186,12 +1188,25 @@ async function sendItem() {
     const fi = [...document.querySelectorAll('[data-fi]:checked')].map(x => +x.dataset.fi); if (K.docs && nF && !fi.length) return toast('Tick at least one document, or switch Attached documents off'); closeModal();
     const p = S.project, bz = busy('Building the PDF for ' + d.id + '…');
     try {
-      const where = [d.unit ? 'Unit ' + d.unit : '', d.room].filter(Boolean).join(', '), full = K.photos || K.history || K.plans || K.docs;
-      const b = await buildPdf([d], { single: true, team: true, comments: true, photos: true, plans: false, sig: false, noPh: !K.sumPh, noSnip: !K.sumPl, pack: { ...K, files: fi }, title: 'Defect ' + d.id, sub: where || 'Single item', intro: 'This sheet covers one item. Please complete it and let us know when it is ready for inspection.', link: itemLink(d), linkText: `Open ${d.id} in ${APP.name}` }, { project: p, plans: S.plans, getBytes, logoResero: 'img/resero-navy.png', me: S.user.name }, t => bz.set(t || 'Building the PDF for ' + d.id + '…'));
-      bz.done(); deliver(b, `${safeName(p.name)} - ${safeName(d.id)}${d.unit ? ' - Unit ' + safeName(String(d.unit)) : ''}${full ? ' - full record' : ''} - ${stamp()}.pdf`, 'PDF'); linkBox(d);
+      const full = K.photos || K.history || K.plans || K.docs;
+      const b = await itemPdf(d, { ...K, files: fi }, t => bz.set(t || 'Building the PDF for ' + d.id + '…'));
+      bz.done(); deliver(b, itemPdfName(d, full), 'PDF'); linkBox(d);
     } catch (e) { console.error(e); bz.done(); toast(/fetch|CORS/i.test(e.message) ? 'Photos or plans could not be read. Check your connection and try again.' : 'Could not build the PDF: ' + e.message, 6000); }
   };
 }
+// The single-item PDF, used by Send and by Email. K: what goes in (see sendItem); Email uses the choices last made in Send.
+function itemPdf(d, K, onStep) {
+  const where = [d.unit ? 'Unit ' + d.unit : '', d.room].filter(Boolean).join(', ');
+  return buildPdf([d], { single: true, team: true, comments: true, photos: true, plans: false, sig: false, noPh: !K.sumPh, noSnip: !K.sumPl, pack: { ...K, files: K.files || [] }, title: 'Defect ' + d.id, sub: where || 'Single item', intro: 'This sheet covers one item. Please complete it and let us know when it is ready for inspection.', link: itemLink(d), linkText: `Open ${d.id} in ${APP.name}` }, { project: S.project, plans: S.plans, getBytes, logoResero: 'img/resero-navy.png', me: S.user.name }, onStep || (() => {}));
+}
+const itemPdfName = (d, full) => `${safeName(S.project.name)} - ${safeName(d.id)}${d.unit ? ' - Unit ' + safeName(String(d.unit)) : ''}${full ? ' - full record' : ''} - ${stamp()}.pdf`;
+// What Email needs to build its PDF, with the Send choices last made on this device (photos and the plan cut-out by default)
+function mailCtx(d) {
+  let K = { sumPh: true, sumPl: true, photos: false, history: false, plans: false, docs: false }; try { Object.assign(K, JSON.parse(localStorage.getItem('sendPack') || '{}')); } catch (e) {}
+  if (K.docs) K.files = (d.files || []).map((_, i) => i);
+  return { link: itemLink(d), pdfName: itemPdfName(d, K.photos || K.history || K.plans || K.docs), makePdf: () => itemPdf(S.defects.find(x => x.id === d.id) || d, K) };
+}
+function emailItem() { if (!ED || ED.isNew) return; const d = S.defects.find(x => x.id === ED.d.id); if (!d) return toast('Save the item first'); Mail.emailItem(d, { ...mailCtx(d), isNew: false }); }
 // the item's link, to paste into the email with the PDF (the PDF also carries it)
 function linkBox(d) {
   const u = itemLink(d), html = `<a href="${esc(u)}">${esc(d.id)}: ${esc(d.title || 'open in ' + APP.name)}</a>`;
@@ -1396,7 +1411,7 @@ function wire() {
   if (S.local.noList) { S.local.noList = false; saveLocal(); }
   $('zfull').onclick = () => { const on = !$('planPane').classList.contains('full'); if (on) Nav.open('fullplan', () => { $('planPane').classList.remove('full'); document.body.classList.remove('fullplan'); $('zfull').textContent = '⛶'; requestAnimationFrame(() => PV.fit()); }); else Nav.closed('fullplan'); $('planPane').classList.toggle('full', on); document.body.classList.toggle('fullplan', on); $('zfull').textContent = on ? '✕' : '⛶'; $('zfull').title = on ? 'Exit full screen' : 'Full screen'; requestAnimationFrame(() => PV.fit()); };
   Nav.init(() => { modal(`<h2>Leave ${esc(APP.name)}?</h2><p>You are on the main screen. Going back again will leave the app.</p><div class="act"><button class="go" id="lvStay">Stay</button><button id="lvGo">Leave</button></div>`); $('lvStay').onclick = closeModal; $('lvGo').onclick = () => { $('modal').classList.remove('show'); Nav.leave(); }; });
-  $('edClose').onclick = $('edCancel').onclick = () => tryCloseEditor(); $('edSave').onclick = saveEditor; $('edDel').onclick = deleteDefect; $('edSend').onclick = sendItem; $('edBody').addEventListener('input', e => { const t = e.target; if (t && t.tagName === 'TEXTAREA') { t.style.height = 'auto'; t.style.height = Math.min(600, t.scrollHeight + 2) + 'px'; } });
+  $('edClose').onclick = $('edCancel').onclick = () => tryCloseEditor(); $('edSave').onclick = saveEditor; $('edDel').onclick = deleteDefect; $('edSend').onclick = sendItem; $('edMail').onclick = emailItem; $('edBody').addEventListener('input', e => { const t = e.target; if (t && t.tagName === 'TEXTAREA') { t.style.height = 'auto'; t.style.height = Math.min(600, t.scrollHeight + 2) + 'px'; } });
   $('edPrev').onclick = () => step(-1); $('edNext').onclick = () => step(1);
   { const an = $('edAuto'); const sync = () => { const on = autoNext(); an.classList.toggle('on', on); an.title = on ? 'After saving or closing, the next item in the list opens. Click to switch off.' : 'Click to open the next item automatically after saving'; an.textContent = on ? '⏭ Auto-next on' : '⏭ Auto-next off'; }; sync(); an.onclick = () => { try { localStorage.setItem('autoNext', autoNext() ? '0' : '1'); } catch (e) {} sync(); }; } swipeWire($('edBody'));
   $('modal').addEventListener('click', e => { if (e.target.id === 'modal') dismissModal(); });
