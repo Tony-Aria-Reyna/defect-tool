@@ -443,7 +443,8 @@ function addPhotoMenu() {
 // Press and hold a photo to see it large; let go and it closes. A quick tap still does what it did before.
 function peekable(im, big) {
   if (im._peek) return; im._peek = 1; let t = null, ov = null, sx = 0, sy = 0, last = 0;
-  const end = () => { clearTimeout(t); t = null; ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup', 'blur'].forEach(n => window.removeEventListener(n, end, true)); if (ov) { ov.remove(); ov = null; last = Date.now(); } };
+  // blur counts only when the whole window loses focus (switching apps). A button or text box losing focus as the photo is pressed must not end the hold.
+  const end = e => { if (e && e.type === 'blur' && e.target !== window) return; clearTimeout(t); t = null; ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup', 'blur'].forEach(n => window.removeEventListener(n, end, true)); if (ov) { ov.remove(); ov = null; last = Date.now(); } };
   const show = () => { if (!im.src) return; ov = document.createElement('div'); ov.className = 'peek'; ov.innerHTML = '<img alt=""><span>Let go to close</span>'; ov.firstChild.src = im.src; document.body.appendChild(ov); if (big) Promise.resolve(big()).then(u => { if (u && ov) ov.firstChild.src = u; }).catch(() => {}); try { navigator.vibrate && navigator.vibrate(15); } catch (x) {} };
   im.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; sx = e.clientX; sy = e.clientY; clearTimeout(t); t = setTimeout(show, 300);
     // the lift is watched on the whole window, so the finger can wander anywhere once the photo is up
