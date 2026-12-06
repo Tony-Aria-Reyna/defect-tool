@@ -79,14 +79,31 @@ function chips() {
 /* ---------- start, switch, stop ---------- */
 async function stop(at, quiet) {
   const r = running(); if (!r) return;
-  const end = at || r.pausedAt || Date.now(), mins = Math.round(runMs(r, end) / 60e3), m = monthOf(r.start);
+  // stopped at a typed time while paused: whichever came first, the pause or that time
+  const end = at ? Math.min(at, r.pausedAt || at) : (r.pausedAt || Date.now()), mins = Math.round(Math.max(0, end - r.start - (r.pausedMs || 0)) / 60e3), m = monthOf(r.start);
   if (mins >= 1) { await loadMonth(m); const e = { id: r.id, jobId: r.jobId, date: dk(r.start), start: r.start, end, mins, note: r.note || '' }; if (r.variation) { e.variation = true; e.varRef = r.varRef || ''; } T.months[m].push(e); await saveMonth(m); }
   T.root.running = null; await saveRoot(); if (!quiet) toast(mins >= 1 ? `Stopped · ${hm(mins)} on ${jname(job(r.jobId))}` : 'Stopped (under a minute, not kept)');
 }
+// A start time typed by hand ("I actually started at 8:15"). Returns the time, null for "now", or false after saying what is wrong.
+// It must be today or earlier, not in the future, after the work it replaces started, and must not overlap time already saved.
+async function checkStart(dayKey, hhmm, notBefore, skipId) {
+  if (!hhmm) return null;
+  const t = new Date((dayKey || dk(Date.now())) + 'T' + hhmm).getTime(), now = Date.now();
+  if (isNaN(t)) { toast('Type the time you started'); return false; }
+  if (t > now + 60e3) { toast('That is later than now'); return false; }
+  if (now - t < 90e3) return null;   // the same minute as now: just start now
+  if (now - t > 24 * 3600e3) { toast('That is more than a day ago. Use "+ Time I forgot" for older time.'); return false; }
+  if (notBefore && t <= notBefore.start) { toast(`That is before ${jname(job(notBefore.jobId))} started at ${tm(notBefore.start)}`, 4500); return false; }
+  await loadMonth(monthOf(t)); if (monthOf(now) !== monthOf(t)) await loadMonth(monthOf(now));
+  const hit = allEntries().filter(e => e.id !== skipId && e.end > t && e.start < now).sort((a, b) => b.end - a.end)[0];
+  if (hit) { toast(`That overlaps your time on ${jname(job(hit.jobId))} until ${tm(hit.end)}. Start at ${tm(hit.end)} or later, or change that time first.`, 6000); return false; }
+  return t;
+}
 async function start(jobId, o) {
-  if (running()) await stop(null, true);
-  T.root.running = { id: uid(), jobId, start: Date.now(), variation: !!o.variation, varRef: o.variation ? (o.varRef || '') : '', note: o.note || '' };
-  await saveRoot(); toast(`⏱ Clock started: ${jname(job(jobId))}${o.variation ? ' · variation ' + (o.varRef || '') : ''}`);
+  const at = o.at || Date.now();
+  if (running()) await stop(at, true);
+  T.root.running = { id: uid(), jobId, start: at, variation: !!o.variation, varRef: o.variation ? (o.varRef || '') : '', note: o.note || '' };
+  await saveRoot(); toast(`⏱ Clock started${o.at ? ' from ' + tm(o.at) : ''}: ${jname(job(jobId))}${o.variation ? ' · variation ' + (o.varRef || '') : ''}`);
 }
 
 /* ---------- the one window: projects as big buttons, the variation switch, and Stop ---------- */
@@ -103,12 +120,16 @@ export async function openSheet(next) {
   <label class="opt"><input type="checkbox" id="tcVar" ${r && r.variation ? 'checked' : ''}> <span><b>Variation work</b> <span class="muted small">kept apart from normal time in the export</span></span></label>
   <div id="tcVarBox" style="display:${r && r.variation ? '' : 'none'}"><label class="f">Variation reference<input id="tcRef" list="tcRefs" placeholder="e.g. VAR-20 corridor wall finish" value="${esc(r && r.varRef || '')}"></label><datalist id="tcRefs">${refs.map(x => `<option>${esc(x)}</option>`).join('')}</datalist></div>
   <label class="f">What you are doing <span class="muted small">(goes into the Harvest notes)</span><input id="tcNote" placeholder="e.g. PCG report, site walk, warranty review" value="${esc(r && r.note || '')}"></label>
+  <label class="f tcat">${r ? 'Switched at' : 'Started at'} <span class="muted small">(change it if earlier)</span><input type="time" id="tcAt" value="${pad(new Date().getHours())}:${pad(new Date().getMinutes())}"></label>
   ${LV.length ? `<h3 class="sec">Live variations <span class="muted small">(from each project's Contract section; tap to clock onto one)</span></h3><div class="tcjobs">${LV.map((x, i) => { const on = r && r.variation && r.jobId === x.j.id && r.varRef === x.ref; return `<button data-tv="${i}" class="var ${on ? 'on' : ''}"><b>${esc(x.ref)}</b><small>${esc(jname(x.j))} · ${on ? 'running · ' + hm(minsOf(r)) : esc(x.status)}</small></button>`; }).join('')}</div><h3 class="sec">Projects</h3>` : ''}
   <div class="tcjobs">${J.map(j => `<button data-tj="${esc(j.id)}" class="${r && r.jobId === j.id ? 'on' : ''}"><b>${esc(jname(j))}</b><small>${r && r.jobId === j.id ? 'running · ' + hm(minsOf(r)) : esc(j.client || '')}</small></button>`).join('')}</div>
   <p class="muted small" id="tcHint">${r ? 'To move onto a variation on the same project, tick Variation work, type the reference and tap the project again.' : ''}</p>
+  ${r ? `<button class="btn2" id="tcFix" style="width:100%;padding:10px;margin:4px 0">🕘 Change start time (now ${tm(r.start)})</button>` : ''}
   ${r ? `<div class="tcrow"><button class="tcpause" id="tcPause">${r.pausedAt ? '▶ Resume' : '⏸ Pause'}</button><button class="tcstop" id="tcStop">⏹ Stop the clock</button></div>` : next ? '<button class="btn2" id="tcDone" style="width:100%;padding:12px;margin:4px 0 8px">Nothing: finished for now</button>' : ''}
   <div class="act"><button id="tcHours">My hours and export</button><button id="tcAdd">+ Time I forgot</button><button id="tcSet">Projects</button><button id="tcX">Close</button></div>`);
   const form = () => ({ variation: $('tcVar').checked, varRef: $('tcRef').value.trim().slice(0, 80), note: $('tcNote').value.trim().slice(0, 200) });
+  const nowHM = () => pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
+  const atOf = async () => { const v = $('tcAt').value; if (!v || v === nowHM()) return null; const t = await checkStart(null, v, running()); if (t === false) { $('tcAt').classList.add('tcneed'); $('tcAt').focus(); } return t; };
   $('tcVar').onchange = () => { $('tcVarBox').style.display = $('tcVar').checked ? '' : 'none'; if ($('tcVar').checked) $('tcRef').focus(); };
   const keepNote = async () => { const now = running(), f = form(); if (now && (now.note || '') !== f.note) { now.note = f.note; await saveRoot(); } };
   // the note is kept on Stop, Close or a tap on the running project; typed before a switch it belongs to the new time, not the old
@@ -117,19 +138,34 @@ export async function openSheet(next) {
   document.querySelectorAll('[data-tj]').forEach(b => b.onclick = async () => { const f = form(), now = running();
     if (!need(f, now && now.jobId === b.dataset.tj && !f.variation && !now.variation)) return;
     if (now && now.jobId === b.dataset.tj && !!now.variation === f.variation && (now.varRef || '') === (f.variation ? f.varRef : '')) { await keepNote(); closeModal(); return; }
+    const at = await atOf(); if (at === false) return; f.at = at;
     await start(b.dataset.tj, f); closeModal(); });
   document.querySelectorAll('[data-tv]').forEach(b => b.onclick = async () => { const x = LV[+b.dataset.tv], f = form(), now = running();
     if (now && now.variation && now.jobId === x.j.id && now.varRef === x.ref) { await keepNote(); closeModal(); return; }
     if (!f.note) { flag('tcNote', 'Say what you are doing on ' + x.ref + ' first. It goes into the Harvest notes.'); return; }
-    await start(x.j.id, { variation: true, varRef: x.ref, note: f.note }); closeModal(); });
+    const at = await atOf(); if (at === false) return;
+    await start(x.j.id, { variation: true, varRef: x.ref, note: f.note, at }); closeModal(); });
   if ($('tcPause')) $('tcPause').onclick = async () => { await keepNote(); const now = running(); if (!now) return;
     if (now.pausedAt) { now.pausedMs = (now.pausedMs || 0) + (Date.now() - now.pausedAt); delete now.pausedAt; await saveRoot(); toast('▶ Resumed: ' + jname(job(now.jobId))); }
     else { now.pausedAt = Date.now(); await saveRoot(); toast('⏸ Paused. Tap the orange chip to resume.'); }
     closeModal(); };
   if ($('tcStop')) $('tcStop').onclick = async () => { await keepNote(); const was = running(), m = minsOf(was); await stop(null, true); openSheet(`Stopped ${jname(job(was.jobId))}${was.variation ? ' (' + (was.varRef || 'variation') + ')' : ''} at ${hm(m)}.`); };
+  if ($('tcFix')) $('tcFix').onclick = async () => { await keepNote(); fixStart(); };
   if ($('tcDone')) $('tcDone').onclick = () => { closeModal(); toast('Clock off. Tap the chip when you start again.'); };
   $('tcX').onclick = async () => { await keepNote(); closeModal(); };
   $('tcHours').onclick = () => hours(); $('tcAdd').onclick = () => editEntry(null, () => openSheet()); $('tcSet').onclick = settings;
+}
+// Started the clock late (or early): move the running clock's start. Paused time stays as it was.
+function fixStart() {
+  const r = running(); if (!r) return openSheet(); const d = new Date(r.start);
+  modal(`<h2>🕘 When did you start?</h2><p>The clock on <b>${esc(jname(job(r.jobId)))}</b>${r.variation ? ` (variation ${esc(r.varRef || '')})` : ''} shows a start of ${tm(r.start)}${dk(r.start) !== dk(Date.now()) ? ' on ' + dayTxt(dk(r.start)) : ''}. Change it to when you really started.</p>
+  <div class="grid"><label class="f">Day<input type="date" id="fsD" value="${dk(r.start)}" max="${dk(Date.now())}"></label><label class="f">Time<input type="time" id="fsT" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
+  <div class="act"><button id="fsX">Cancel</button><button class="go" id="fsOk">Save start time</button></div>`);
+  $('fsX').onclick = () => openSheet();
+  $('fsOk').onclick = async () => { const now = running(); if (!now) return openSheet();
+    const t = await checkStart($('fsD').value, $('fsT').value, null, now.id); if (t === false) return;
+    const at = t === null ? Date.now() : t; if (now.pausedAt && at >= now.pausedAt) { toast('That is after you paused at ' + tm(now.pausedAt)); return; }
+    now.start = at; await saveRoot(); toast(`Start changed to ${tm(at)} · ${hm(minsOf(now))} so far`); openSheet(); };
 }
 async function turnOn() {
   modal(`<h2>⏱ Time clock</h2><p>Keeps your own hours by project, with variation work kept apart, and exports each week as a file Harvest can import. Only you can see your hours: nobody else on any project can.</p><p class="note">Once on, a clock chip sits in the header on every screen. It turns red during working hours when nothing is running.</p><div class="act"><button id="toX">Not now</button><button class="go" id="toGo">Turn it on</button></div>`);
