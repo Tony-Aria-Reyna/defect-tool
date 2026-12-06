@@ -95,15 +95,21 @@ async function checkStart(dayKey, hhmm, notBefore, skipId) {
   if (now - t > 24 * 3600e3) { toast('That is more than a day ago. Use "+ Time I forgot" for older time.'); return false; }
   if (notBefore && t <= notBefore.start) { toast(`That is before ${jname(job(notBefore.jobId))} started at ${tm(notBefore.start)}`, 4500); return false; }
   await loadMonth(monthOf(t)); if (monthOf(now) !== monthOf(t)) await loadMonth(monthOf(now));
-  const hit = allEntries().filter(e => e.id !== skipId && e.end > t && e.start < now).sort((a, b) => b.end - a.end)[0];
-  if (hit) { toast(`That overlaps your time on ${jname(job(hit.jobId))} until ${tm(hit.end)}. Start at ${tm(hit.end)} or later, or change that time first.`, 6000); return false; }
+  // Saved time that runs past the new start is cut back to end there (the usual case: "I actually moved on at 9:45").
+  // Only time that would be swallowed whole is refused, as that needs a person to decide.
+  const hits = allEntries().filter(e => e.id !== skipId && e.end > t && e.start < now);
+  const whole = hits.find(e => e.start >= t);
+  if (whole) { toast(`That is before your time on ${jname(job(whole.jobId))} started at ${tm(whole.start)}. Change or delete that time first (My hours).`, 6000); return false; }
+  T.trimmed = [];
+  for (const e of hits) { const m = monthOf(e.start); e.end = t; e.mins = Math.max(1, Math.round((t - e.start) / 60e3)); T.trimmed.push(`${jname(job(e.jobId))} now ends at ${tm(t)}`); await saveMonth(m); }
   return t;
 }
 async function start(jobId, o) {
   const at = o.at || Date.now();
   if (running()) await stop(at, true);
   T.root.running = { id: uid(), jobId, start: at, variation: !!o.variation, varRef: o.variation ? (o.varRef || '') : '', note: o.note || '' };
-  await saveRoot(); toast(`⏱ Clock started${o.at ? ' from ' + tm(o.at) : ''}: ${jname(job(jobId))}${o.variation ? ' · variation ' + (o.varRef || '') : ''}`);
+  await saveRoot(); const cut = (T.trimmed || []).join('. '); T.trimmed = [];
+  toast(`⏱ Clock started${o.at ? ' from ' + tm(o.at) : ''}: ${jname(job(jobId))}${o.variation ? ' · variation ' + (o.varRef || '') : ''}${cut ? '. ' + cut : ''}`, cut ? 6000 : 2800);
 }
 
 /* ---------- the one window: projects as big buttons, the variation switch, and Stop ---------- */
@@ -165,7 +171,7 @@ function fixStart() {
   $('fsOk').onclick = async () => { const now = running(); if (!now) return openSheet();
     const t = await checkStart($('fsD').value, $('fsT').value, null, now.id); if (t === false) return;
     const at = t === null ? Date.now() : t; if (now.pausedAt && at >= now.pausedAt) { toast('That is after you paused at ' + tm(now.pausedAt)); return; }
-    now.start = at; await saveRoot(); toast(`Start changed to ${tm(at)} · ${hm(minsOf(now))} so far`); openSheet(); };
+    now.start = at; await saveRoot(); const cut = (T.trimmed || []).join('. '); T.trimmed = []; toast(`Start changed to ${tm(at)} · ${hm(minsOf(now))} so far${cut ? '. ' + cut : ''}`, cut ? 6000 : 2800); openSheet(); };
 }
 async function turnOn() {
   modal(`<h2>⏱ Time clock</h2><p>Keeps your own hours by project, with variation work kept apart, and exports each week as a file Harvest can import. Only you can see your hours: nobody else on any project can.</p><p class="note">Once on, a clock chip sits in the header on every screen. It turns red during working hours when nothing is running.</p><div class="act"><button id="toX">Not now</button><button class="go" id="toGo">Turn it on</button></div>`);
@@ -208,23 +214,29 @@ function settings() {
 
 /* ---------- add or change a block of time ---------- */
 function editEntry(e, back) {
-  const isNew = !e, c = e ? { ...e } : { jobId: (running() || {}).jobId || (jobs().find(j => !j.archived) || {}).id, date: dk(Date.now()), mins: 60, note: '' }, mins = isNew ? 60 : minsOf(c);
+  const isNew = !e, nowMs = Date.now(), c = e ? { ...e } : { jobId: (running() || {}).jobId || (jobs().find(j => !j.archived) || {}).id, date: dk(nowMs), start: nowMs - 3600e3, end: nowMs, note: '' };
+  const hhmm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const s0 = c.start || kd(c.date).getTime() + 9 * 3600e3, e0 = c.end || s0 + minsOf(c) * 60e3;
   modal(`<h2>${isNew ? 'Add time' : 'Change this time'}</h2>
   <label class="f">Project<select id="teJ">${jobs().filter(j => !j.archived || j.id === c.jobId).map(j => `<option value="${esc(j.id)}" ${j.id === c.jobId ? 'selected' : ''}>${esc(jname(j))}</option>`).join('')}</select></label>
-  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">Hours<input id="teH" inputmode="numeric" value="${Math.floor(mins / 60)}"></label><label class="f">Minutes<input id="teM" inputmode="numeric" value="${mins % 60}"></label></div>
+  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">From<input type="time" id="teF" value="${hhmm(s0)}"></label><label class="f">To<input type="time" id="teT" value="${hhmm(e0)}"></label></div>
+  <p class="muted small" id="teLen"></p>
   <label class="opt"><input type="checkbox" id="teV" ${c.variation ? 'checked' : ''}> <span><b>Variation work</b></span></label>
   <label class="f">Variation reference<input id="teR" value="${esc(c.varRef || '')}" placeholder="e.g. VAR-20"></label>
   <label class="f">What you were doing<input id="teN" value="${esc(c.note || '')}"></label>
   ${c.exported ? `<p class="note">This time was exported for Harvest on ${esc(new Date(c.exported).toLocaleDateString('en-NZ'))}. Changing it here does not change Harvest.</p>` : ''}
   <div class="act">${isNew ? '' : '<button id="teDel">Delete</button>'}<button id="teX">Cancel</button><button class="go" id="teOk">Save</button></div>`);
   const done = () => (back ? back() : closeModal());
+  const span = () => { const d = $('teD').value || c.date, a = new Date(d + 'T' + ($('teF').value || '00:00')).getTime(), b = new Date(d + 'T' + ($('teT').value || '00:00')).getTime(); return { d, a, b, n: Math.round((b - a) / 60e3) }; };
+  const showLen = () => { const x = span(); $('teLen').textContent = x.n > 0 ? hm(x.n) + ' (' + (x.n / 60).toFixed(2) + ' h)' : 'The To time must be after the From time'; };
+  ['teF', 'teT', 'teD'].forEach(id => $(id).oninput = showLen); showLen();
   $('teX').onclick = done;
   if ($('teDel')) $('teDel').onclick = async () => { const m = monthOf(e.start); await loadMonth(m); T.months[m] = T.months[m].filter(x => x.id !== e.id); await saveMonth(m); toast('Deleted'); done(); };
   $('teOk').onclick = async () => {
-    const n = (parseInt($('teH').value, 10) || 0) * 60 + (parseInt($('teM').value, 10) || 0), date = $('teD').value || c.date, v = $('teV').checked, ref = $('teR').value.trim().slice(0, 80);
-    if (!(n > 0)) { toast('Type the hours'); return; } if (n > 24 * 60) { toast('That is more than a day'); return; } if (v && !ref) { toast('Type the variation reference'); return; } if (!$('teJ').value) { toast('Choose the project'); return; }
+    const x = span(), n = x.n, date = x.d, v = $('teV').checked, ref = $('teR').value.trim().slice(0, 80);
+    if (!(n > 0)) { toast('The To time must be after the From time'); return; } if (x.b > Date.now() + 60e3) { toast('That ends later than now'); return; } if (v && !ref) { toast('Type the variation reference'); return; } if (!$('teJ').value) { toast('Choose the project'); return; }
     const o = { id: c.id || uid(), jobId: $('teJ').value, date, mins: n, note: $('teN').value.trim().slice(0, 200) };
-    o.start = !isNew && date === c.date ? c.start : kd(date).getTime() + 9 * 3600e3; o.end = o.start + n * 60e3; if (v) { o.variation = true; o.varRef = ref; } if (c.exported) o.exported = c.exported;
+    o.start = x.a; o.end = x.b; if (v) { o.variation = true; o.varRef = ref; } if (c.exported) o.exported = c.exported;
     if (!isNew) { const m0 = monthOf(e.start); await loadMonth(m0); T.months[m0] = T.months[m0].filter(x => x.id !== e.id); if (m0 !== monthOf(o.start)) await saveMonth(m0); }
     const m = monthOf(o.start); await loadMonth(m); T.months[m].push(o); await saveMonth(m); toast('Saved'); done(); };
 }
