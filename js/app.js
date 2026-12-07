@@ -3,7 +3,7 @@ import { createStore, createSandbox, isDemo } from './store.js';
 import * as Faces from './faces.js';
 import { APP, STATUS_COLOURS as SCOL, ROLES, ROLE_HELP } from './config.js';
 import { S, can, partRole, mayUse, myScope, domainOf, withDefaults, unitList, saveLocal, sevLabel, isMajor, sevDefault, sevMatch, sevCode, selfClose } from './state.js';
-import { addWorkDays, autoFitAll, $, esc, toast, modal, closeModal, busy, confirmBox, compressImage, opts, uid, todayISO, nzDate, nzDT, stamp, isMobile, natural, safeName, deliver, loadImage, locate, dismissModal, askDiscard, saveImage, dayOf } from './util.js';
+import { addWorkDays, autoFitAll, $, esc, toast, modal, closeModal, busy, confirmBox, compressImage, opts, uid, todayISO, nzDate, dataUrlToBlob, nzDT, stamp, isMobile, natural, safeName, deliver, loadImage, locate, dismissModal, askDiscard, saveImage, dayOf } from './util.js';
 import { PlanView } from './planview.js';
 import { dictate, stopDictation, holdToTalk, aiCall, aiPrompt, tooVerbatim } from './ai.js';
 import { newPhoto, uploadPhotos, uploadFiles, flushOutbox, pendingUrl, markup, initMarkup, outboxCount } from './photos.js';
@@ -949,6 +949,30 @@ async function renderPhotos() {
   requestAnimationFrame(() => { Nav.refit($('edBody')); if (ED && !ED.isNew) ED.snap = edSnap(); if (ED) ED.snap0 = edSnap(); });
 }
 // Marking an item ready for inspection: prompt for a photo of the fix (optional) and a short note that can be spoken and tidied by Gemini.
+// A file dropped onto a defect is filed in the project's Documents and attached to the defect as a reference, so there is
+// one copy, found by document search, the handover pack and AI reading. A file already in Documents (the same name and
+// size) is not stored again: the defect is linked to the copy that is there. Photos stay with the defect. When Documents
+// cannot be reached (no signal, or this person may not add documents), the file is kept with the defect as before.
+export async function filesToLibrary(pid, d) {
+  const F = S.fm || {}, files = d.files || [];
+  if (!Array.isArray(F.docs) || !(can.edit() || can.contractor() || (can.client && can.client()))) return files;
+  const key = (n, z) => String(n || '').trim().toLowerCase() + '|' + z, out = []; let added = 0, linked = 0;
+  for (const f of files) {
+    if (!f.data || f.docId || /^image\//.test(f.mime || '')) { out.push(f); continue; }
+    try {
+      const blob = dataUrlToBlob(f.data), k = key(f.name, blob.size);
+      const r = (F.rdocs || []).find(x => key(x.fileName, x.size) === k), have = r || F.docs.find(x => key(x.fileName, x.size) === k);
+      const ref = x => ({ id: f.id, name: 'Ref: ' + (x.title || x.fileName), mime: x.mime || f.mime || '', url: r ? '' : (x.url || ''), link: x.link || '', docId: x.id, t: f.t, by: f.by });
+      if (have && [...out, ...files].some(x => x !== f && x.docId === have.id)) { linked++; continue; }   // already attached to this defect
+      if (have) { out.push(ref(have)); linked++; if (!r && !(have.defectIds || []).includes(d.id)) S.store.patchItem(pid, 'docs', have.id, { defectIds: [...(have.defectIds || []), d.id] }).catch(() => {}); continue; }
+      const id = uid(), path = `projects/${pid}/docs/${id}/${safeName(f.name)}`, url = await S.store.putFile(path, blob), c = FM.classifyName(f.name);
+      const o = { id, title: f.name.replace(/\.[^.]+$/, ''), type: c.type, system: c.system || '', party: c.party || '', assetIds: [], url, path, fileName: f.name, size: blob.size, mime: f.mime || '', audience: 'FM', created: new Date().toISOString(), createdBy: S.user.email || S.user.name, defectIds: [d.id], notes: 'Added from defect ' + d.id };
+      await S.store.saveItem(pid, 'docs', o); F.docs.push(o); out.push(ref(o)); added++;
+    } catch (e) { console.warn('file to Documents', f.name, e); out.push(f); }
+  }
+  if (added || linked) setTimeout(() => toast([added ? `${added} file${added === 1 ? '' : 's'} added to Documents` : '', linked ? `${linked} already in Documents: linked, not stored again` : ''].filter(Boolean).join('. '), 5000), 900);
+  return out;
+}
 // Reference a document that is already in the project's Documents (drawings, specifications, manuals) without uploading it again.
 function findDocDialog() {
   const docs = ((S.fm || {}).docs || []).filter(x => x.url || x.link);
@@ -1023,7 +1047,7 @@ async function saveEditor() {
     d.photos = await uploadPhotos(pid, d.id, d.photos || []);
     // Comment photos: uploaded now and kept on the comment. Any that could not upload (no coverage) fall back to the item's photos so they are not lost.
     const cup = await uploadPhotos(pid, d.id, E.cmPhotos || []); d.photos.push(...cup.filter(p => p.pending)); const cmPh = cup.filter(p => !p.pending).map(p => ({ id: p.id, path: p.path, url: p.url, t: p.t, by: p.by, ...((E.cmPhotos.find(q => q.id === p.id) || {}).name ? { name: E.cmPhotos.find(q => q.id === p.id).name } : {}) })); E.cmPhotos = [];
-    d.files = await uploadFiles(pid, d.id, d.files || []);
+    d.files = await uploadFiles(pid, d.id, await filesToLibrary(pid, d));
     (E.removed || []).forEach(p => S.store.deleteFile(p));
     const clean = o => { const c = { ...o }; delete c.isNew; delete c.zoneHit; c.photos = (c.photos || []).map(p => { const q = { ...p }; delete q.data; delete q.isNew; return q; }); c.files = (c.files || []).map(p => { const q = { ...p }; delete q.data; delete q.isNew; return q; }); return c; };
     if (E.isNew) {
