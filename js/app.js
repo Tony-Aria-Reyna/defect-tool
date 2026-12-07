@@ -1211,7 +1211,7 @@ function emailItem() { if (!ED || ED.isNew) return; const d = S.defects.find(x =
 function linkBox(d) {
   const u = itemLink(d), html = `<a href="${esc(u)}">${esc(d.id)}: ${esc(d.title || 'open in ' + APP.name)}</a>`;
   modal(`<h2>🔗 Link to ${esc(d.id)}</h2><p class="note">Paste this into your email with the PDF. It opens ${esc(d.id)} in ${esc(APP.name)} for anyone on the project. The PDF has the same link at the foot of each page.</p>
-  <div class="lnkbox"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.id)}: ${esc(d.title || '')}</a><small>${esc(u)}</small></div>
+  <div class="lnkbox"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.id)}: ${esc(d.title || '')}</a></div>
   <div class="act"><button id="lkX">Close</button><button id="lkU">Copy web address</button><button class="go" id="lkC">Copy link</button></div>`);
   const ok = t => { toast(t); };
   $('lkX').onclick = closeModal;

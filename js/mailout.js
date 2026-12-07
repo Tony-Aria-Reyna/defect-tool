@@ -45,12 +45,13 @@ export function messageOf(d, isNew, link, attached) {
   if (who(d)) L.push('Responsible: ' + who(d));
   if (d.desc) L.push('', d.desc);
   if (d.action) L.push('', 'Action required: ' + d.action);
-  L.push('', `Open it in ${APP.name}: ${link}`);
+  L.push('', `Open ${d.id} in ${APP.name}`);
   if (attached) L.push('The PDF with the photos and where it is on the plan is attached.');
   L.push('', `Please mark it Ready for review in ${APP.name} once it is fixed.`, '', 'Thanks', (S.user && S.user.name) || '');
   return L.join('\n');
 }
-const htmlOf = (text, link) => '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' + text.split('\n').map(l => l ? esc(l).split(esc(link)).join(`<a href="${esc(link)}">${esc(link)}</a>`) : '&nbsp;').map(l => `<div>${l}</div>`).join('') + '</div>';
+// the "Open D-140 in Resero Site" line becomes a link showing just those words; the web address stays hidden behind it
+const htmlOf = (text, link, d) => { const line = `Open ${d.id} in ${APP.name}`; return '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' + text.split('\n').map(l => l === line ? `<a href="${esc(link)}">${esc(line)}</a>` : l ? esc(l) : '&nbsp;').map(l => `<div>${l}</div>`).join('') + '</div>'; };
 
 // An email file Outlook opens as a new draft: "X-Unsent: 1" and no From line, so it is sent from the person's own account.
 const b64 = bytes => { let s = ''; const u = new Uint8Array(bytes); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s).replace(/.{76}/g, '$&\r\n'); };
@@ -104,9 +105,11 @@ export function emailItem(d, ctx) {
     if (!to.length) { toast('Add who it goes to'); $('emTo').focus(); return null; }
     return { to, cc, subject: $('emSub').value.trim() || subjectOf(d, ctx.isNew), text: $('emMsg').value };
   };
+  // a plain email cannot hide a web address behind words: the address goes under the line, and the PDF line comes out
+  const line = `Open ${d.id} in ${APP.name}`, plainText = t => t.replace(/\nThe PDF with the photos and where it is on the plan is attached\./, '').replace(line, line + ':\n' + ctx.link);
   const keep = m => remember(d, m.to.join('; '), m.cc.join('; '));
   $('emX').onclick = closeModal;
-  const plain = m => { keep(m); closeModal(); location.href = mailtoUrl(m.to, m.cc, m.subject, m.text.replace(/\nThe PDF with the photos and where it is on the plan is attached\./, '')); };
+  const plain = m => { keep(m); closeModal(); location.href = mailtoUrl(m.to, m.cc, m.subject, plainText(m.text)); };
   if ($('emPlain')) $('emPlain').onclick = () => { const m = read(); if (m) plain(m); };
   if ($('emShare')) $('emShare').onclick = async () => { const m = read(); if (!m) return; keep(m); const bz = busy('Building the PDF…');
     try { const pdf = await ctx.makePdf(); bz.done(); const f = new File([pdf], ctx.pdfName, { type: 'application/pdf' });
@@ -119,12 +122,12 @@ export function emailItem(d, ctx) {
     keep(m); const bz = busy('Building the email for ' + d.id + '…');
     try {
       const pdf = await ctx.makePdf(), bytes = await pdf.arrayBuffer();
-      const eml = buildEml({ ...m, html: htmlOf(m.text, ctx.link), files: [{ name: ctx.pdfName, type: 'application/pdf', bytes }] });
+      const eml = buildEml({ ...m, html: htmlOf(m.text, ctx.link, d), files: [{ name: ctx.pdfName, type: 'application/pdf', bytes }] });
       bz.done(); closeModal(); download(eml, safeName(d.id) + ' - email.eml');
       modal(`<h2>✉ Email ready</h2><p>Open <b>${esc(safeName(d.id))} - email.eml</b> from your downloads (the bar at the bottom or top of the browser, or your Downloads folder). It opens in Outlook as a new email from your account, with the PDF attached. Check it and press Send.</p>
       <p class="muted small">Tip: in Chrome or Edge, click the arrow beside the download and choose "Always open files of this type", so next time it pops straight up in Outlook. If it opens as a message you cannot edit (the new Outlook can do this), use Without the PDF instead and attach the PDF yourself.</p>
       <div class="act"><button id="erPlain">Without the PDF</button><button class="go" id="erOk">Done</button></div>`);
-      $('erOk').onclick = closeModal; $('erPlain').onclick = () => { closeModal(); location.href = mailtoUrl(m.to, m.cc, m.subject, m.text.replace(/\nThe PDF with the photos and where it is on the plan is attached\./, '')); };
+      $('erOk').onclick = closeModal; $('erPlain').onclick = () => { closeModal(); location.href = mailtoUrl(m.to, m.cc, m.subject, plainText(m.text)); };
     } catch (e) { console.error(e); bz.done(); toast(/fetch|CORS/i.test(e.message) ? 'Photos or plans could not be read. Check your connection, or use Without the PDF.' : 'Could not build the email: ' + e.message, 7000); }
   };
 }
