@@ -1279,7 +1279,7 @@ function openExport() {
   // a restricted document is named but never linked, as the PDF may be passed on.
   const docInfo = fl => { const F = S.fm || {}, lib = fl.docId && (F.docs || []).find(x => x.id === fl.docId), r = fl.docId && (F.rdocs || []).find(x => x.id === fl.docId);
     if (r || (lib && lib.restrictedAt)) return { restricted: true, url: '' }; return { url: (lib && (lib.link || lib.url)) || fl.link || fl.url || '' }; };
-  const ctx = () => ({ project: p, plans: S.plans, getBytes, logoResero: 'img/resero-navy.png', me: S.user.name, docInfo });
+  const ctx = () => ({ project: p, plans: S.plans, getBytes, logoResero: 'img/resero-navy.png', me: S.user.name, docInfo, itemLink });
   const docCount = () => { const L = sel(), n = L.reduce((t, d) => t + (d.files || []).length, 0), k = L.filter(d => (d.files || []).length).length; $('xDocN').textContent = n ? `(${n} document${n === 1 ? '' : 's'} on ${k} item${k === 1 ? '' : 's'} in this list)` : '(none on the items in this list)'; $('xDoc').disabled = !n; if (!n) $('xDoc').checked = false; };
   docCount(); $('xScope').addEventListener('change', docCount);
   const st = t => $('xSt').textContent = t, nm = safeName(p.name);

@@ -95,7 +95,7 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
   let res = null, cli = null;
   try { res = await embedAny(doc, await ctx.getBytes(ctx.logoResero)); } catch (e) { console.warn('Resero logo', e); }
   try { if (pr.clientLogo) cli = await embedAny(doc, await ctx.getBytes(pr.clientLogo)); } catch (e) { console.warn('client logo', e); }
-  const links = [], pages = [];
+  const links = [], pages = [], docUris = [], moreRefs = [];
   const wrap = (t, font, size, maxw) => { const out = []; clean(t).split('\n').forEach(par => { let line = ''; par.split(/\s+/).forEach(w => { const tr = line ? line + ' ' + w : w; if (font.widthOfTextAtSize(tr, size) <= maxw) line = tr; else { if (line) out.push(line); while (font.widthOfTextAtSize(w, size) > maxw && w.length > 1) { let k = w.length; while (k > 1 && font.widthOfTextAtSize(w.slice(0, k), size) > maxw) k--; out.push(w.slice(0, k)); w = w.slice(k); } line = w; } }); out.push(line); }); return out; };
   const txt = (pg, t, x, y, size, font, color) => pg.drawText(clean(t), { x, y, size, font: font || f, color: color || hex('#18232f') });
   const HEAD = 46;
@@ -122,7 +122,7 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
   if (o.sig) { y -= 16; const bw = (W - 2 * M - 20) / 2; [['Engineer to the Contract', pr.engineer || ''], ['Contractor', pr.contractor || '']].forEach(([r, n], i) => { const x = M + i * (bw + 20); pg.drawRectangle({ x, y: y - 62, width: bw, height: 62, borderColor: LINE, borderWidth: 0.8 }); txt(pg, r, x + 8, y - 14, 9, fb, NAVY); txt(pg, n, x + 8, y - 27, 9, f, GREY); txt(pg, 'Signature: ______________________________   Date: ______________', x + 8, y - 52, 9); }); }
   // ---- schedule table
   st('Writing the schedule…');
-  const hasDetail = d => o.single || o.photos && ((d.photos && d.photos.some(p => p.url)) || (d.plan && d.x != null));
+  const hasDetail = d => o.single || o.photos && ((d.photos && d.photos.some(p => p.url)) || (d.plan && d.x != null) || (o.docs && (d.files || []).length > 0));
   const cols = [['ID', 48], ['Location', 120], ['Defect', 300], [pr.sevLabel || 'Severity', 82], ['Responsible', 78], ['Target', 58], ['Status', 84]];
   const tw = cols.reduce((a, c) => a + c[1], 0), sc = (W - 2 * M) / tw; cols.forEach(c => c[1] *= sc);
   const rowRefs = {}; let tpg = null;
@@ -161,6 +161,9 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
       const top = H - M - HEAD - 8 - slot * half; detail[d.id] = { pg: dpg, y: top }; let ty;
       dpg.drawRectangle({ x: M, y: top - half + 8, width: W - 2 * M, height: half - 4, borderColor: LINE, borderWidth: 0.7 });
       dpg.drawRectangle({ x: M, y: top - 14, width: W - 2 * M, height: 20, color: hex('#f2f4f6') }); txt(dpg, d.id + '  ' + (d.title || ''), M + 8, top - 8, 11, fb, NAVY);
+      // the ID goes back to the schedule row; the title opens the item itself in the app
+      { const idW = fb.widthOfTextAtSize(clean(d.id + '  '), 11), tW = Math.min(fb.widthOfTextAtSize(clean(d.title || ''), 11), W - 2 * M - 120 - idW), u = ctx.itemLink && !o.single ? ctx.itemLink(d) : ''; detail[d.id].idW = idW;
+        if (u && tW > 0) { dpg.drawLine({ start: { x: M + 8 + idW, y: top - 9.5 }, end: { x: M + 8 + idW + tW, y: top - 9.5 }, thickness: 0.5, color: NAVY }); docUris.push({ pg: dpg, r: [M + 8 + idW, top - 13, M + 8 + idW + tW, top + 4], u }); } }
       const sw = fb.widthOfTextAtSize(clean(d.status), 8); dpg.drawRectangle({ x: W - M - sw - 16, y: top - 11, width: sw + 10, height: 13, color: hex(SCOL[d.status] || '#666') }); txt(dpg, d.status, W - M - sw - 11, top - 7.5, 8, fb, P.rgb(1, 1, 1));
       ty = top - 30; const colW = 300;
       [['Location', locText(d) || '-'], ['Element', d.element || '-'], [pr.sevLabel || 'Severity', d.severity], ['Type / trade', [d.type, d.trade].filter(Boolean).join(' / ')], ['Responsible', (d.responsible || '') + (d.targetDate ? ', by ' + nzDate(d.targetDate) : '')], ['Raised', (nzDate(d.dateRaised) || '-') + ' (' + (d.source || '') + (d.extRef ? ' ref ' + d.extRef : '') + ')']].forEach(([k, v]) => { txt(dpg, k, M + 8, ty, 8, fb, GREY); const ls = wrap(v || '-', f, 8.5, colW - 90); ls.slice(0, 2).forEach((l, i) => txt(dpg, l, M + 90, ty - i * 10, 8.5)); ty -= 10 * Math.min(2, ls.length) + 3; });
@@ -168,7 +171,18 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
       if (d.action) { ty -= 3; wrap('Action: ' + d.action, fb, 8.5, colW).slice(0, 4).forEach(l => { txt(dpg, l, M + 8, ty, 8.5, fb); ty -= 10.5; }); }
       { const lm = o.comments === false ? null : latestMove(d); if (lm) { const head = wrap(`Latest: ${lm.label}, ${nzDate(dayOf(lm.when)) || ''}${lm.who ? ', ' + lm.who : ''}`, fb, 8.5, colW - 12).slice(0, 2), body = lm.text ? wrap((lm.noteWho && lm.noteWho !== lm.who ? lm.noteWho + ': ' : '') + lm.text, f, 8.5, colW - 12).slice(0, 5) : [];
           const bh = (head.length + body.length) * 10.5 + 8, floor = top - half + 26; if (ty - 6 - bh > floor) { ty -= 6; dpg.drawRectangle({ x: M + 8, y: ty - bh + 4, width: colW, height: bh, color: hex('#eef6f8'), borderColor: hex(SCOL[d.status] || '#3bafbe'), borderWidth: 0.8 }); ty -= 7;
-            head.forEach(l => { txt(dpg, l, M + 14, ty, 8.5, fb, NAVY); ty -= 10.5; }); body.forEach(l => { txt(dpg, l, M + 14, ty, 8.5); ty -= 10.5; }); } } }
+            head.forEach(l => { txt(dpg, l, M + 14, ty, 8.5, fb, NAVY); ty -= 10.5; }); body.forEach(l => { txt(dpg, l, M + 14, ty, 8.5); ty -= 10.5; }); }
+        }
+          const floor2 = top - half + 16;
+          // the comment before the latest one, when there is room for it
+          { const pm = lm && prevMove(d, lm); if (pm) { const h2 = wrap(`Before that: ${pm.label}, ${nzDate(dayOf(pm.when)) || ''}${pm.who ? ', ' + pm.who : ''}`, fb, 8, colW - 12).slice(0, 1), b2 = pm.text ? wrap(pm.text, f, 8, colW - 12).slice(0, 3) : [], bh2 = (h2.length + b2.length) * 10 + 8;
+              if (ty - 6 - bh2 > floor2 + (o.docs && !o.single && (d.files || []).length ? 30 : 0)) { ty -= 6; dpg.drawRectangle({ x: M + 8, y: ty - bh2 + 4, width: colW, height: bh2, color: hex('#f7f8f9'), borderColor: LINE, borderWidth: 0.6 }); ty -= 7; h2.forEach(l => { txt(dpg, l, M + 14, ty, 8, fb, GREY); ty -= 10; }); b2.forEach(l => { txt(dpg, l, M + 14, ty, 8, f, GREY); ty -= 10; }); } } }
+          // documents attached to the item, each a link (when Linked documents is ticked), so they sit with the item's details
+          if (o.docs && !o.single && (d.files || []).length) { const BLUE = hex('#1f5fa8'), fl = d.files, room = Math.floor((ty - 8 - floor2) / 10.5) - 1;
+            if (room >= 1) { ty -= 8; txt(dpg, 'Documents', M + 8, ty, 8, fb, GREY); ty -= 10.5; const show = fl.length > room ? room - 1 : fl.length;
+              fl.slice(0, Math.max(show, 0)).forEach(x => { const info = ctx.docInfo ? ctx.docInfo(x) : { url: x.link || x.url || '' }, ok = info.url && !info.restricted, nm = wrap(String(x.name || 'Document').replace(/^Ref: /, '') + (info.restricted ? ' (restricted)' : !info.url ? ' (not uploaded yet)' : ''), f, 8.5, colW - 6)[0] || '', w = f.widthOfTextAtSize(clean(nm), 8.5);
+                txt(dpg, nm, M + 8, ty, 8.5, f, ok ? BLUE : undefined); if (ok) { dpg.drawLine({ start: { x: M + 8, y: ty - 1.5 }, end: { x: M + 8 + w, y: ty - 1.5 }, thickness: 0.4, color: BLUE }); docUris.push({ pg: dpg, r: [M + 6, ty - 3, M + 10 + w, ty + 9], u: info.url }); } ty -= 10.5; });
+              if (fl.length > show) { const more = `+ ${fl.length - Math.max(show, 0)} more: see Linked documents at the end`; txt(dpg, more, M + 8, ty, 8, f, BLUE); moreRefs.push({ id: d.id, pg: dpg, r: [M + 6, ty - 3, M + 10 + f.widthOfTextAtSize(more, 8), ty + 9] }); ty -= 10.5; } } } }
       const ph = o.noPh ? [] : recentPhotos(d).slice(0, o.single ? 4 : 3), ax = M + colW + 24, aw = W - M - 8 - ax, ah = half - 40, by = top - 24 - ah;
       const snips = []; if (!o.noSnip) { const p1 = d.plan && ctx.plans.find(p => p.id === d.plan); if (p1 && d.x != null) snips.push({ p: p1, x: d.x, y: d.y }); const p2 = d.plan2 && ctx.plans.find(p => p.id === d.plan2); if (p2 && d.x2 != null) snips.push({ p: p2, x: d.x2, y: d.y2 }); }
       const snip = async (sp, sx, sw, sh) => { try { const im = await getPlanImg(sp.p); const zoomDiv = sp.p.kind === 'elevation' ? 4 : 3; const sc = Math.min(sw / (im.width / zoomDiv), sh / (im.height / zoomDiv)), cw = sw / sc, ch = sh / sc;
@@ -245,7 +259,7 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
   }
   // ---- linked documents: one line per document attached to a listed item. The name is a link that opens the document;
   // the ID jumps to the item's detail page. Restricted documents are named but never linked.
-  const docUris = [], docRefs = {};
+  const docRefs = {};
   if (o.docs && !o.single) {
     const rows = []; L.forEach(d => (d.files || []).forEach(fl => rows.push([d, fl])));
     if (rows.length) {
@@ -270,12 +284,13 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
   const annot = (page, dict) => { const ref = doc.context.register(doc.context.obj(dict)); let an = page.node.lookup(P.PDFName.of('Annots')); if (!an) { an = doc.context.obj([]); page.node.set(P.PDFName.of('Annots'), an); } an.push(ref); };
   const dest = t => [t.pg.ref, P.PDFName.of('XYZ'), P.PDFNull, P.PDFNumber.of(t.y + 20), P.PDFNull];
   links.forEach(l => { const t = detail[l.id]; if (t) annot(l.pg, { Type: 'Annot', Subtype: 'Link', Rect: l.r, Border: [0, 0, 0], Dest: dest(t) }); });
+  moreRefs.forEach(l => { const t = docRefs[l.id]; if (t) annot(l.pg, { Type: 'Annot', Subtype: 'Link', Rect: l.r, Border: [0, 0, 0], Dest: dest(t) }); });
   docUris.forEach(l => annot(l.pg, { Type: 'Annot', Subtype: 'Link', Rect: l.r, Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: P.PDFString.of(l.u) } }));
   // a single-item sheet carries a link that opens the item itself in the app
   if (o.link) { const lab = clean(o.linkText || 'Open this item in ' + APP.name), lw = fb.widthOfTextAtSize(lab, 8.5), BLUE = hex('#1f5fa8');
     pages.forEach(pg => { const x = (W - lw) / 2, y = M - 32; txt(pg, lab, x, y, 8.5, fb, BLUE); pg.drawLine({ start: { x, y: y - 1.5 }, end: { x: x + lw, y: y - 1.5 }, thickness: 0.5, color: BLUE });
       annot(pg, { Type: 'Annot', Subtype: 'Link', Rect: [x - 2, y - 4, x + lw + 2, y + 10], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: P.PDFString.of(o.link) } }); }); }
-  Object.entries(detail).forEach(([id, t]) => { const r = rowRefs[id]; if (r) annot(t.pg, { Type: 'Annot', Subtype: 'Link', Rect: [M, t.y - 14, M + 200, t.y + 6], Border: [0, 0, 0], Dest: dest(r) }); });
+  Object.entries(detail).forEach(([id, t]) => { const r = rowRefs[id]; if (r) annot(t.pg, { Type: 'Annot', Subtype: 'Link', Rect: [M, t.y - 14, M + 8 + (t.idW || 192), t.y + 6], Border: [0, 0, 0], Dest: dest(r) }); });
   doc.setTitle(clean(o.title + ' - ' + pr.name)); doc.setAuthor(APP.company); doc.setSubject(clean(o.sub)); doc.setProducer(APP.name);
   return new Blob([await doc.save()], { type: 'application/pdf' });
 }
@@ -294,6 +309,13 @@ export function latestMove(d) {
   // the newer of the two wins, so a comment added after the last status change is what shows
   if (mv && note && String(note.h.t || '') > String(mv.h.t || '')) mv = null;
   const src = mv || note; return { label: mv ? mv.label : 'Comment', when: src.h.t, who: src.h.who || '', text: (mv && mv.text) || (note ? note.text : ''), noteWho: mv && !mv.text && note ? note.h.who || '' : '', photos: (src.h.photos || []).length ? src.h.photos : (note && note.h.photos) || [] };
+}
+// The move or comment before the one latestMove shows, for the detail page's second box.
+export function prevMove(d, lm) {
+  for (const h of histSorted(d)) { const t = String(h.txt || ''); if (String(h.t || '') >= String(lm.when || '')) continue; const m = WF_RE.exec(t), sc = /status ([^→;.]+?) → ([^;.]+)/i.exec(t);
+    if (m || sc) { const text = m && m[2] ? m[2].trim() : ''; if (text && text === lm.text) continue; return { label: m ? m[1] : `Status changed from ${sc[1].trim()} to ${sc[2].trim()}`, when: h.t, who: h.who || '', text }; }
+    if (t.trim() && !SYS_RE.test(t) && t.trim() !== lm.text) return { label: 'Comment', when: h.t, who: h.who || '', text: t.trim() }; }
+  return null;
 }
 // Evidence the contractor says exists somewhere else (Procore, a CAN, an RFI, an email), so it can be found and attached here.
 const REF_RE = /\b(procore|aconex|sharepoint|dropbox|CANs?\b[\s#-]*\d*|CCI[\s#-]*\d+|RFI[\s#-]*\d+|NCR[\s#-]*\d+|CI[\s#-]*\d+|site instruction|variation|e-?mail(?:ed)?|sent (?:to|via|by|through)|see (?:the )?(?:attached|photo|photos|report|drawing)|photos? (?:is|are|was|were)?\s*(?:in|on|uploaded|loaded|provided|sent|taken)|uploaded (?:to|in|on)|provided (?:to|in|via)|as per|refer(?:red)? to|PS[134]\b|producer statement|report)\b[^.;\n]{0,40}/gi;
