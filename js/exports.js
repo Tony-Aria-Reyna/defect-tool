@@ -243,11 +243,34 @@ export async function buildPdf(L, o, ctx, st = () => {}) {
       list.forEach(([nm, how], i) => { txt(ix, (i + 1) + '. ' + (nm || 'Document'), M, yy, 9.5, fb); txt(ix, how, M + 360, yy, 9, f, GREY); yy -= 15; });
     }
   }
+  // ---- linked documents: one line per document attached to a listed item. The name is a link that opens the document;
+  // the ID jumps to the item's detail page. Restricted documents are named but never linked.
+  const docUris = [], docRefs = {};
+  if (o.docs && !o.single) {
+    const rows = []; L.forEach(d => (d.files || []).forEach(fl => rows.push([d, fl])));
+    if (rows.length) {
+      const BLUE = hex('#1f5fa8'), X = [M, M + 62, M + 300], top = H - M - HEAD - 8; let dp = null, yy = 0, last = '';
+      const page = () => { dp = newPage('Linked documents'); yy = top; dp.drawRectangle({ x: M, y: yy - 5, width: W - 2 * M, height: 16, color: NAVY });
+        [['ID', X[0]], ['Item', X[1]], ['Document (click to open)', X[2]]].forEach(([t, x]) => txt(dp, t, x + 4, yy, 8.5, fb, P.rgb(1, 1, 1))); yy -= 20; };
+      page();
+      rows.forEach(([d, fl]) => {
+        const info = ctx.docInfo ? ctx.docInfo(fl) : { url: fl.link || fl.url || '' }, name = wrap(String(fl.name || 'Document').replace(/^Ref: /, ''), f, 8.5, W - M - X[2] - 8).slice(0, 2), title = wrap(d.title || '', f, 8.5, X[2] - X[1] - 10).slice(0, 2), first = d.id !== last;
+        const hgt = Math.max(name.length, first ? title.length : 1) * 11 + 5; if (yy - hgt < M + 4) { page(); }
+        if (first || yy === top - 20) { txt(dp, d.id, X[0] + 4, yy, 8.5, fb, detail[d.id] ? BLUE : NAVY); if (detail[d.id]) links.push({ id: d.id, pg: dp, r: [X[0], yy - 3, X[1] - 4, yy + 9] }); title.forEach((l, i) => txt(dp, l, X[1] + 4, yy - i * 11, 8.5, f)); if (!docRefs[d.id]) docRefs[d.id] = { pg: dp, y: yy }; }
+        const note = info.restricted ? '  (restricted: open it in ' + APP.name + ')' : !info.url ? '  (not uploaded yet)' : '';
+        name.forEach((l, i) => { const y = yy - i * 11, w = f.widthOfTextAtSize(clean(l), 8.5); txt(dp, l, X[2] + 4, y, 8.5, f, info.url && !info.restricted ? BLUE : undefined);
+          if (info.url && !info.restricted) { dp.drawLine({ start: { x: X[2] + 4, y: y - 1.5 }, end: { x: X[2] + 4 + w, y: y - 1.5 }, thickness: 0.4, color: BLUE }); docUris.push({ pg: dp, r: [X[2] + 2, y - 3, X[2] + 6 + w, y + 9], u: info.url }); }
+          if (note && i === name.length - 1) txt(dp, note, X[2] + 4 + w, y, 8, f, GREY); });
+        yy -= hgt; dp.drawRectangle({ x: M, y: yy + 8, width: W - 2 * M, height: 0.4, color: LINE }); last = d.id;
+      });
+    }
+  }
   const n = pages.length, foot = `Prepared by ${APP.company}${pr.client ? ' for ' + pr.client : ''}`;
   pages.forEach((p, i) => { p.drawRectangle({ x: M, y: M - 22, width: W - 2 * M, height: 0.5, color: LINE }); txt(p, foot, M, M - 32, 7.5, f, GREY); const t = 'Page ' + (i + 1) + ' of ' + n; txt(p, t, W - M - f.widthOfTextAtSize(t, 7.5), M - 32, 7.5, f, GREY); });
   const annot = (page, dict) => { const ref = doc.context.register(doc.context.obj(dict)); let an = page.node.lookup(P.PDFName.of('Annots')); if (!an) { an = doc.context.obj([]); page.node.set(P.PDFName.of('Annots'), an); } an.push(ref); };
   const dest = t => [t.pg.ref, P.PDFName.of('XYZ'), P.PDFNull, P.PDFNumber.of(t.y + 20), P.PDFNull];
   links.forEach(l => { const t = detail[l.id]; if (t) annot(l.pg, { Type: 'Annot', Subtype: 'Link', Rect: l.r, Border: [0, 0, 0], Dest: dest(t) }); });
+  docUris.forEach(l => annot(l.pg, { Type: 'Annot', Subtype: 'Link', Rect: l.r, Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: P.PDFString.of(l.u) } }));
   // a single-item sheet carries a link that opens the item itself in the app
   if (o.link) { const lab = clean(o.linkText || 'Open this item in ' + APP.name), lw = fb.widthOfTextAtSize(lab, 8.5), BLUE = hex('#1f5fa8');
     pages.forEach(pg => { const x = (W - lw) / 2, y = M - 32; txt(pg, lab, x, y, 8.5, fb, BLUE); pg.drawLine({ start: { x, y: y - 1.5 }, end: { x: x + lw, y: y - 1.5 }, thickness: 0.5, color: BLUE });
