@@ -30,14 +30,23 @@ async function remember(d, to, cc) {
 const addrs = s => String(s || '').split(/[;,\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
 const bad = s => String(s || '').split(/[;,\s]+/).map(x => x.trim()).filter(x => x && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
 
+// First name for an address: from the project's people, else from the address itself (nicholas.french@ -> Nicholas)
+const cap = w => w ? w[0].toUpperCase() + w.slice(1) : '';
+export function firstName(email) {
+  const e = String(email || '').toLowerCase(), info = Object.values(S.project.memberInfo || {}).find(i => (i.email || '').toLowerCase() === e);
+  const n = info && info.name && !/@/.test(info.name) ? info.name : e.split('@')[0].split(/[._-]/)[0];
+  return cap(String(n || '').trim().split(/\s+/)[0]);
+}
+export function greeting(to) { const n = to.map(firstName).filter(Boolean); return !n.length ? 'Hi,' : n.length === 1 ? `Hi ${n[0]},` : n.length === 2 ? `Hi ${n[0]} and ${n[1]},` : 'Hi all,'; }
+const myName = () => String((S.user && S.user.name) || '').split(/\s+/).map(cap).join(' ');
 export function subjectOf(d, isNew) {
   const p = S.project;
   return `${isMajor(d) ? 'URGENT: ' : ''}${p.name} - ${d.id}${d.unit ? ' - Unit ' + d.unit : ''} - ${d.title || 'Defect'}${isNew ? '' : ' (' + (d.status || 'update') + ')'}`;
 }
 // the message, as plain lines; the same words go into the HTML version with the link made clickable
-export function messageOf(d, isNew, link, attached) {
+export function messageOf(d, isNew, link, attached, to) {
   const p = S.project, where = [d.block && 'Block ' + d.block, d.level && 'Level ' + d.level, d.unit && 'Unit ' + d.unit, d.room].filter(Boolean).join(', ');
-  const L = ['Hi,', '', isNew ? `A new defect has been raised on ${p.name}:` : `An update on ${d.id} on ${p.name}:`, '', `${d.id}: ${d.title || ''}`.trim()];
+  const L = [greeting(to || []), '', isNew ? `A new defect has been raised on ${p.name}:` : `An update on ${d.id} on ${p.name}:`, '', `${d.id}: ${d.title || ''}`.trim()];
   if (where) L.push('Where: ' + where);
   if (d.severity) L.push('Category: ' + d.severity);
   if (!isNew && d.status) L.push('Status: ' + d.status);
@@ -47,7 +56,7 @@ export function messageOf(d, isNew, link, attached) {
   if (d.action) L.push('', 'Action required: ' + d.action);
   L.push('', `Open ${d.id} in ${APP.name}`);
   if (attached) L.push('The PDF with the photos and where it is on the plan is attached.');
-  L.push('', `Please mark it Ready for review in ${APP.name} once it is fixed.`, '', 'Thanks', (S.user && S.user.name) || '');
+  L.push('', `Please mark it Ready for review in ${APP.name} once it is fixed.`, '', 'Thanks', myName());
   return L.join('\n');
 }
 // the "Open D-140 in Resero Site" line becomes a link showing just those words; the web address stays hidden behind it
@@ -92,11 +101,11 @@ export function emailItem(d, ctx) {
   const people = [...new Set(Object.values(S.project.memberInfo || {}).map(i => i.email).filter(Boolean))].sort();
   modal(`<h2>✉ Email ${esc(d.id)}</h2>
   <p class="note">${phone ? 'Opens your email app with this filled in. It is sent from your own email.' : 'Opens a draft in Outlook from your own email, with the PDF attached. Check it and press Send.'}</p>
-  <label class="f">To${who(d) ? ` <span class="muted small">(${esc(who(d))}; remembered for next time)</span>` : ''}<input id="emTo" list="emPeople" value="${esc(R.to)}" placeholder="name@company.co.nz; another@company.co.nz"></label>
-  <label class="f">CC<input id="emCc" list="emPeople" value="${esc(R.cc)}" placeholder="optional"></label>
-  <datalist id="emPeople">${people.map(e => `<option value="${esc(e)}">`).join('')}</datalist>
+  <label class="f">To${who(d) ? ` <span class="muted small">(${esc(who(d))}; remembered for next time)</span>` : ''}<input id="emTo" autocomplete="off" value="${esc(R.to)}" placeholder="name@company.co.nz; another@company.co.nz"></label>
+  <label class="f">CC<input id="emCc" autocomplete="off" value="${esc(R.cc)}" placeholder="optional; as many as you like, separated by ;"></label>
+  <div id="emSug" class="emsug" hidden></div>
   <label class="f">Subject<input id="emSub" value="${esc(subjectOf(d, ctx.isNew))}"></label>
-  <label class="f">Message<textarea id="emMsg" rows="10">${esc(messageOf(d, ctx.isNew, ctx.link, !phone))}</textarea></label>
+  <label class="f">Message<textarea id="emMsg" rows="10">${esc(messageOf(d, ctx.isNew, ctx.link, true, addrs(R.to)))}</textarea></label>
   ${phone ? '' : '<label class="opt"><input type="checkbox" id="emPdf" checked> <span><b>Attach the PDF</b> <span class="muted small">photos, plan cut-out and latest update</span></span></label>'}
   <div class="act"><button id="emX">Cancel</button>${phone && canFiles ? '<button id="emShare">Share the PDF</button>' : ''}${phone ? '' : '<button id="emPlain" title="Opens straight away, with the link but no PDF">Without the PDF</button>'}<button class="go" id="emGo">${phone ? 'Open in email app' : 'Open in Outlook'}</button></div>`);
   const read = () => {
@@ -109,8 +118,28 @@ export function emailItem(d, ctx) {
   const line = `Open ${d.id} in ${APP.name}`, plainText = t => t.replace(/\nThe PDF with the photos and where it is on the plan is attached\./, '').replace(line, line + ':\n' + ctx.link);
   const keep = m => remember(d, m.to.join('; '), m.cc.join('; '));
   $('emX').onclick = closeModal;
+  // Suggestions for the address being typed (after the last ;). Picking one adds it and leaves room for the next.
+  const sug = $('emSug'); let field = null;
+  const showSug = inp => { field = inp; const parts = inp.value.split(';'), q = parts[parts.length - 1].trim().toLowerCase(), have = new Set(addrs(inp.value));
+    const hits = people.filter(e => !have.has(e) && (!q || e.toLowerCase().includes(q) || firstName(e).toLowerCase().startsWith(q))).slice(0, 6);
+    if (!hits.length) { sug.hidden = true; return; }
+    sug.innerHTML = hits.map(e => `<button type="button" data-e="${esc(e)}"><b>${esc(firstName(e))}</b> ${esc(e)}</button>`).join('');
+    inp.parentNode.appendChild(sug); sug.hidden = false; };
+  sug.addEventListener('mousedown', e => e.preventDefault());
+  sug.onclick = e => { const b = e.target.closest('button'); if (!b || !field) return; const parts = field.value.split(';'); parts[parts.length - 1] = ' ' + b.dataset.e;
+    field.value = parts.map(x => x.trim()).filter(Boolean).join('; ') + '; '; field.focus(); field.dispatchEvent(new Event('input')); };
+  ['emTo', 'emCc'].forEach(id => { const i = $(id); i.onfocus = () => showSug(i); i.addEventListener('input', () => showSug(i)); i.onblur = () => setTimeout(() => { if (document.activeElement !== i) sug.hidden = true; }, 150); });
+  // the greeting follows the To line, unless the first line was changed by hand
+  let lastHi = greeting(addrs(R.to));
+  $('emTo').addEventListener('input', () => { const t = $('emMsg'), first = t.value.split('\n')[0]; if (first !== lastHi) return; lastHi = greeting(addrs($('emTo').value)); t.value = lastHi + t.value.slice(first.length); });
   const plain = m => { keep(m); closeModal(); location.href = mailtoUrl(m.to, m.cc, m.subject, plainText(m.text)); };
-  if ($('emPlain')) $('emPlain').onclick = () => { const m = read(); if (m) plain(m); };
+  // on a computer, an Outlook draft can carry a real link; a plain mailto email cannot
+  const draft = (m, pdf) => { const t = pdf ? m.text : m.text.replace(/\nThe PDF with the photos and where it is on the plan is attached\./, '');
+    download(buildEml({ ...m, text: plainText(t), html: htmlOf(t, ctx.link, d), files: pdf ? [pdf] : [] }), safeName(d.id) + ' - email.eml'); };
+  const ready = () => { modal(`<h2>✉ Email ready</h2><p>Open <b>${esc(safeName(d.id))} - email.eml</b> from your downloads. It opens in Outlook as a new email from your account. Check it and press Send.</p>
+      <p class="muted small">Tip: in Chrome or Edge, click the arrow beside the download and choose "Always open files of this type", so next time it pops straight up in Outlook.</p>
+      <div class="act"><button class="go" id="erOk">Done</button></div>`); $('erOk').onclick = closeModal; };
+  if ($('emPlain')) $('emPlain').onclick = () => { const m = read(); if (!m) return; keep(m); closeModal(); draft(m, null); ready(); };
   if ($('emShare')) $('emShare').onclick = async () => { const m = read(); if (!m) return; keep(m); const bz = busy('Building the PDF…');
     try { const pdf = await ctx.makePdf(); bz.done(); const f = new File([pdf], ctx.pdfName, { type: 'application/pdf' });
       try { await navigator.clipboard.writeText(m.to.join('; ')); } catch (e) {}

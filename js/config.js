@@ -10,7 +10,7 @@ export const firebaseConfig = {
 
 export const APP = {
   name: 'Resero Site',
-  version: '3.22.9',
+  version: '3.22.10',
   company: 'Resero Property',
 };
 
