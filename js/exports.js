@@ -378,6 +378,20 @@ export async function buildXlsx(L, ctx) {
   const sum = [['Summary by status'], ['Status', 'Count'], ...pr.statuses.map(s => [s, L.filter(d => d.status === s).length]), [], ['Summary by ' + (pr.sevLabel || 'severity').toLowerCase()], [pr.sevLabel || 'Severity', 'Count'], ...pr.severities.map(s => [s, L.filter(d => d.severity === s).length]), [], ['Open items by trade'], ['Trade', 'Count'], ...pr.trades.map(t => [t, L.filter(d => d.trade === t && d.status !== 'Closed').length]).filter(r => r[1]), [], ['Open items by responsible party'], ['Responsible', 'Count'], ...[...new Set(L.map(d => d.responsible))].map(t => [t, L.filter(d => d.responsible === t && d.status !== 'Closed').length]).filter(r => r[1])];
   const ws2 = XLSX.utils.aoa_to_sheet(sum); ws2['!cols'] = [{ wch: 30 }, { wch: 10 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Defects'); XLSX.utils.book_append_sheet(wb, ws2, 'Summary');
+  // Linked documents (when asked for): a sheet with one row per document attached to an item, the name a link that opens it.
+  // A cell holds one link, so the documents get rows of their own. Restricted documents are named but never linked.
+  if (ctx.docs) {
+    const rows = []; L.forEach(d => (d.files || []).forEach(fl => { const info = ctx.docInfo ? ctx.docInfo(fl) : { url: fl.link || fl.url || '' }; rows.push([d, String(fl.name || 'Document').replace(/^Ref: /, ''), info]); }));
+    if (rows.length) {
+      const ws3 = XLSX.utils.aoa_to_sheet([[`${pr.name} - Linked documents`], ['Click a document name to open it.'], [], ['ID', 'Item', 'Unit', 'Status', 'Document', 'Note'],
+        ...rows.map(([d, nm, info]) => [d.id, d.title || '', d.unit || '', d.status || '', nm, info.restricted ? 'Restricted: open it in ' + APP.name : !info.url ? 'Not uploaded yet' : ''])]);
+      ws3['!cols'] = [{ wch: 10 }, { wch: 44 }, { wch: 8 }, { wch: 16 }, { wch: 60 }, { wch: 34 }]; if (ws3.A1) ws3.A1.s = { font: { bold: true, sz: 14, color: { rgb: '011C35' } } };
+      [0, 1, 2, 3, 4, 5].forEach(c => { const a = XLSX.utils.encode_cell({ r: 3, c }); if (ws3[a]) ws3[a].s = hs; });
+      rows.forEach(([, , info], i) => { const a = XLSX.utils.encode_cell({ r: 4 + i, c: 4 }); if (ws3[a] && info.url && !info.restricted) { ws3[a].l = { Target: info.url, Tooltip: 'Open the document' }; ws3[a].s = { font: { color: { rgb: '1F5FA8' }, underline: true } }; } });
+      ws3['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + rows.length, c: 5 } }) };
+      XLSX.utils.book_append_sheet(wb, ws3, 'Linked documents');
+    }
+  }
   return new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 export function buildCsv(L) {
@@ -390,7 +404,7 @@ export async function buildZip(L, o, ctx, st) {
   if (!window.JSZip) await loadScript(LIB.jszip);
   const z = new JSZip(), n = stamp(), nm = safeName(ctx.project.name);
   st('Building the PDF…'); z.file(`${nm} - ${safeName(o.title)} - ${n}.pdf`, await buildPdf(L, o, ctx, st));
-  st('Building the Excel file…'); z.file(`${nm} - Defects Register - ${n}.xlsx`, await buildXlsx(L, ctx)); z.file(`${nm} - Procore punch list - ${n}.csv`, buildCsv(L));
+  st('Building the Excel file…'); z.file(`${nm} - Defects Register - ${n}.xlsx`, await buildXlsx(L, { ...ctx, docs: o.docs })); z.file(`${nm} - Procore punch list - ${n}.csv`, buildCsv(L));
   for (const d of L) for (const [i, p] of (d.photos || []).filter(p => p.url).entries()) { st('Adding photos for ' + d.id + '…'); try { z.file(`Photos/${safeName(d.id + ' - ' + (d.title || '')).slice(0, 60)} (${i + 1}).jpg`, await ctx.getBytes(p.url)); } catch (e) {} }
   st('Zipping…'); return z.generateAsync({ type: 'blob' });
 }

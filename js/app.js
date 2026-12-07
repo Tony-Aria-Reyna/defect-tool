@@ -1235,7 +1235,7 @@ function openExport() {
   <div class="opt"><input type="checkbox" id="xPh" checked><label for="xPh">Detail pages with photos (items with a photo or pin)</label></div>
   <div class="opt"><input type="checkbox" id="xPl" checked><label for="xPl">Floor plans with the pins</label></div>
   <div class="opt"><input type="checkbox" id="xCm"><label for="xCm">Latest comment on each item (includes engineer and consultant comments)</label></div>
-  <div class="opt"><input type="checkbox" id="xDoc"><label for="xDoc">Linked documents: a list at the end with a link to open each document attached to an item <span class="muted small" id="xDocN"></span></label></div>
+  <div class="opt"><input type="checkbox" id="xDoc"><label for="xDoc">Linked documents: a list with a link to open each document attached to an item (PDF schedule and Excel register) <span class="muted small" id="xDocN"></span></label></div>
   <div class="opt"><input type="checkbox" id="xSig"><label for="xSig">Sign-off block (Engineer and Contractor)</label></div>
   <div class="btnlist" style="margin-top:10px">
     <button id="xPdf">📄 PDF schedule<small>Resero and client branding, linked</small></button>
@@ -1262,7 +1262,7 @@ function openExport() {
   const run = async fn => { document.querySelectorAll('#mbox .btnlist button').forEach(b => b.disabled = true); try { await fn(); } catch (e) { console.error(e); st(''); toast(/fetch|Failed to fetch|CORS/i.test(e.message) ? 'Photos or plans could not be read for the export. Check the storage CORS setting (README step 6).' : e.message, 6000); } finally { document.querySelectorAll('#mbox .btnlist button').forEach(b => b.disabled = false); } };
   $('xX').onclick = closeModal;
   $('xPdf').onclick = () => run(async () => { const L = sel(); if (!L.length) return toast('Nothing to export'); st('Building the PDF…'); const b = await buildPdf(L, o(), ctx(), st); st(''); deliver(b, `${nm} - ${safeName(o().title)} - ${stamp()}.pdf`, 'PDF schedule'); });
-  $('xXls').onclick = () => run(async () => { st('Building the Excel file…'); const b = await buildXlsx(sel(), ctx()); st(''); deliver(b, `${nm} - Defects Register - ${stamp()}.xlsx`, 'Excel register'); });
+  $('xXls').onclick = () => run(async () => { st('Building the Excel file…'); const b = await buildXlsx(sel(), { ...ctx(), docs: $('xDoc').checked }); st(''); deliver(b, `${nm} - Defects Register - ${stamp()}.xlsx`, 'Excel register'); });
   $('xCsv').onclick = () => run(async () => deliver(buildCsv(sel()), `${nm} - Procore punch list - ${stamp()}.csv`, 'CSV'));
   if ($('xReg')) $('xReg').onclick = () => {
     modal(`<h2>Contractor's register</h2><p>Two ways to get it in the format the contractor already uses:</p><div class="btnlist">
