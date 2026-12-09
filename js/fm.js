@@ -113,7 +113,6 @@ function dash() {
   const dnpEnd = p.pcDate ? addFreq(p.pcDate, +(p.dnpMonths || 12), 'months') : '', DL = dueList();
   const k = (c, n, l, m) => `<div class="kpi" style="--c:${c}" data-go="${m}"><b>${n}</b><span>${l}</span></div>`;
   $('fmView').innerHTML = `<div class="fbar"><h2>${esc(p.name)}: facility dashboard</h2><span class="sp"></span>${can.admin() ? '<button class="btn2 go" id="dMd">📋 MD briefing</button><button class="btn2" id="dSet">Key dates</button><button class="btn2" id="dCon">Contacts</button>' : ''}<button class="btn2" id="dIcs">📅 Calendar (.ics)</button><button class="btn2" id="dPack">⬇ FM register (Excel)</button><button class="btn2 go" id="dHand">📦 Handover pack</button></div>
-  if ($('dMd')) $('dMd').onclick = () => import('./mdbrief.js').then(m => m.openBrief());
   ${can.admin() && !p.pcDate ? '<div class="fmwarn"><b>Practical completion date not set.</b> Warranty expiry dates and the end of the defects notification period cannot be worked out until it is. <button class="btn2 go sm" id="dPcSet">Set it</button></div>' : ''}
   ${can.edit() && T.some(t => !t.nextDue) ? `<div class="fmwarn"><b>${T.filter(t => !t.nextDue).length} maintenance tasks have no due date</b>, so nothing will come up as due or overdue. <button class="btn2 go sm" id="dSch">Start the schedule</button></div>` : ''}
   <div id="dueBox">${dueHtml(DL, false)}</div>
@@ -139,6 +138,7 @@ function dash() {
   document.querySelectorAll('[data-done]').forEach(b => b.onclick = () => completeTask(T.find(t => t.id === b.dataset.done)));
   document.querySelectorAll('[data-asset]').forEach(b => b.onclick = () => editAsset(A.find(a => a.id === b.dataset.asset)));
   const redrawDue = open => { $('dueBox').innerHTML = dueHtml(DL, open); wireDue($('dueBox'), DL, redrawDue); }; wireDue($('dueBox'), DL, redrawDue);
+  if ($('dMd')) $('dMd').onclick = () => import('./mdbrief.js').then(m => m.openBrief());
   if ($('dSet')) $('dSet').onclick = keyDates; if ($('dPcSet')) $('dPcSet').onclick = keyDates; if ($('dSch')) $('dSch').onclick = startSchedule; if ($('dCon')) $('dCon').onclick = contactsDialog; $('dHand').onclick = Pack.packDialog;
   $('dIcs').onclick = exportIcs; $('dPack').onclick = exportFmRegister;
 }
