@@ -176,6 +176,17 @@ await t('contractor cannot replace a plan image', () => no(uploadBytes(ref(st('c
 await t('admin uploads a plan image', () => ok(uploadBytes(ref(st('adm'), pp('plans/pl1.jpg')), new Uint8Array([1]), { contentType: 'image/jpeg' })));
 await t('editor cannot upload into the restricted folder', () => no(uploadBytes(ref(st('ed'), pp('restricted/r9/x.pdf')), new Uint8Array([1]))));
 
+// PCG reports: Resero Property staff only (confirmed address), whatever their project role
+U.res = who('res', 'someone@reseroproperty.co.nz');
+U.resnv = env.authenticatedContext('resnv', { email: 'other@reseroproperty.co.nz', email_verified: false });
+await t('Resero staff save a PCG data file', () => ok(uploadBytes(ref(st('res'), 'pcg/p1/No.12 - data.json'), new Uint8Array([1]), { contentType: 'application/json' })));
+await t('Resero staff open a PCG data file', () => ok(getBytes(ref(st('res'), 'pcg/p1/No.12 - data.json'))));
+await t('an unconfirmed Resero address cannot open a PCG data file', () => no(getBytes(ref(st('resnv'), 'pcg/p1/No.12 - data.json'))));
+await t('a project admin from another domain cannot open a PCG data file', () => no(getBytes(ref(st('adm'), 'pcg/p1/No.12 - data.json'))));
+await t('a contractor cannot open a PCG data file', () => no(getBytes(ref(st('con'), 'pcg/p1/No.12 - data.json'))));
+await t('the client cannot save a PCG data file', () => no(uploadBytes(ref(st('fm'), 'pcg/p1/x.json'), new Uint8Array([1]), { contentType: 'application/json' })));
+await t('a stranger cannot open the report tool', () => no(getBytes(ref(st('rnd'), 'pcg/_tool/PCG Report Builder.html'))));
+
 // the contract administrator's section: admins only
 await t('admin reads a contract item', () => ok(getDoc(D('adm', pp('contract/t1')))));
 await t('admin writes a contract item', () => ok(setDoc(D('adm', pp('contract/t2')), { kind: 'decision', text: 'Carpet' })));
