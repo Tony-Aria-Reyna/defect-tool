@@ -71,7 +71,8 @@ export function model(days = 7, today = todayISO()) {
   // Headline: counts only, by rule
   const head = [];
   head.push(wait.length ? `${plural(wait.length, 'decision')} ${wait.length === 1 ? 'is' : 'are'} waiting${wait.some(d => late(d.due)) ? ', ' + wait.filter(d => late(d.due)).length + ' past the date needed' : ''}.` : (has.contract ? 'No decisions are waiting.' : ''));
-  const od = S4.length; head.push(od ? `${plural(od, 'line')} overdue below.` : 'Nothing is overdue.');
+  { const items = S4.filter(r => r.ref).length, groups = S4.filter(r => !r.ref).map(r => r.text.replace(/ \(of \d+ open\)/, '').replace(/ overdue$| past the (date required|target date)$/, '')); const bits = [items ? plural(items, 'register item') : '', ...groups].filter(Boolean);
+    head.push(bits.length ? `Overdue: ${bits.join(', ')}.` : 'Nothing is overdue.'); }
   if (live.length) { const ex = live.reduce((s, t) => s + C.exposure(t).days, 0); head.push(`${plural(live.length, 'notice or claim', 'notices and claims')} live${ex ? ', ' + C.W(ex) + ' claimed' : ''}.`); }
   if (has.defects) { const D = S.defects, o = D.filter(d => d.status !== 'Closed').length; head.push(`Defects: ${o} open of ${D.length} (${Math.round(100 * (D.length - o) / D.length)}% closed).`); }
   return { days, from, today, head: head.filter(Boolean), has,
@@ -81,28 +82,30 @@ export function model(days = 7, today = todayISO()) {
 
 export function text(M, summary) {
   const L = [`${S.project.name}: MD briefing, ${nzDate(M.today)}`, `Period: ${nzDate(M.from)} to ${nzDate(M.today)}`, '', summary ? summary.trim() : M.head.join(' '), ''];
-  M.sections.forEach(s => { L.push(s.title.toUpperCase()); if (!s.rows.length) L.push(s.none); s.rows.forEach((r, i) => L.push(`${i + 1}. ${r.ref ? r.ref + ': ' : ''}${r.text}${r.meta ? ' (' + r.meta + ')' : ''}`)); L.push(''); });
+  M.sections.forEach(s => { L.push(s.title.toUpperCase()); if (!s.rows.length) L.push(s.none); s.rows.slice(0, CAP).forEach((r, i) => L.push(`${i + 1}. ${r.ref ? r.ref + ': ' : ''}${r.text}${r.meta ? ' (' + r.meta + ')' : ''}`)); if (s.rows.length > CAP) L.push(`and ${s.rows.length - CAP} more in the register.`); L.push(''); });
   L.push('Prepared from the project registers in Resero Site. Each line carries its register reference.');
   return L.join('\n');
 }
 
-let ST = { days: 7, ai: '' };
+let ST = { days: 7, ai: '', all: {} };
+const CAP = 8;   // a briefing is one page: the first eight lines of a section, the rest one tap away
 export function openBrief() {
   if (!can.admin()) return toast('The MD briefing is for project admins');
   const M = model(ST.days), p = S.project, cls = { bad: 'bad', warn: 'warn', ok: 'ok', info: 'info' };
   modal(`<div class="mdb"><div class="mdbh"><div><h2>${esc(p.name)}: MD briefing</h2><p class="muted small">${esc(nzDate(M.today))} · from the project registers · every line carries its source</p></div>
     <select id="mbDays">${[7, 14, 30].map(n => `<option value="${n}" ${n === ST.days ? 'selected' : ''}>Last ${n} days</option>`).join('')}</select></div>
     <div class="mdbsum">${ST.ai ? `<p>${esc(ST.ai)}</p><p class="muted small">✨ Summary written by AI from the lines below. Check it before sending.</p>` : `<p>${esc(M.head.join(' '))}</p>`}</div>
-    ${M.sections.map(s => `<h3>${esc(s.title)}${s.rows.length ? ` <span class="muted">${s.rows.length}</span>` : ''}</h3>${s.rows.length ? `<div class="mdbl">${s.rows.map((r, i) => `<div class="mdbr${r.open ? ' click' : ''}" data-s="${s.k}" data-i="${i}"><span class="st st-${cls[r.cls] || 'info'}">${esc(r.ref || '•')}</span><div><b>${esc(r.text)}</b>${r.meta ? `<small>${esc(r.meta)}</small>` : ''}</div></div>`).join('')}</div>` : `<p class="muted">${esc(s.none)}</p>`}`).join('')}
+    ${M.sections.map(s => `<h3>${esc(s.title)}${s.rows.length ? ` <span class="muted">${s.rows.length}</span>` : ''}</h3>${s.rows.length ? `<div class="mdbl">${s.rows.slice(0, ST.all[s.k] ? 999 : CAP).map((r, i) => `<div class="mdbr${r.open ? ' click' : ''}" data-s="${s.k}" data-i="${i}"><span class="st st-${cls[r.cls] || 'info'}">${esc(r.ref || '•')}</span><div><b>${esc(r.text)}</b>${r.meta ? `<small>${esc(r.meta)}</small>` : ''}</div></div>`).join('')}</div>${s.rows.length > CAP ? `<p class="small"><a href="#" data-more="${s.k}">${ST.all[s.k] ? 'Show the first ' + CAP + ' only' : 'Show all ' + s.rows.length}</a></p>` : ''}` : `<p class="muted">${esc(s.none)}</p>`}`).join('')}
     </div><div class="act"><button id="mbX">Close</button><button id="mbAI">✨ Write the summary</button><button id="mbPrint">Print or PDF</button><button id="mbTxt">Download (.txt)</button><button class="go" id="mbCopy">Copy for email</button></div>`, true);
-  $('mbX').onclick = closeModal; $('mbDays').onchange = e => { ST = { days: +e.target.value, ai: '' }; openBrief(); };
+  $('mbX').onclick = closeModal; $('mbDays').onchange = e => { ST = { days: +e.target.value, ai: '', all: {} }; openBrief(); };
+  document.querySelectorAll('[data-more]').forEach(a => a.onclick = e => { e.preventDefault(); ST.all[a.dataset.more] = !ST.all[a.dataset.more]; openBrief(); });
   document.querySelectorAll('.mdbr.click').forEach(el => el.onclick = () => { const r = M.sections.find(s => s.k === el.dataset.s).rows[+el.dataset.i]; r.open && r.open(); });
   $('mbCopy').onclick = async () => { try { await navigator.clipboard.writeText(text(M, ST.ai)); toast('Briefing copied. Paste it into an email.'); } catch (e) { toast('Could not copy. Use Download instead.'); } };
   $('mbTxt').onclick = () => download(new Blob([text(M, ST.ai)], { type: 'text/plain' }), `${p.name} - MD briefing - ${M.today}.txt`);
   $('mbPrint').onclick = () => { const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print');
     w.document.write(`<title>${esc(p.name)} - MD briefing - ${M.today}</title><style>body{font:11pt Calibri,Arial,sans-serif;color:#18232f;max-width:760px;margin:24px auto;padding:0 16px}h1{font-size:18pt;color:#011C35;margin:0}h2{font-size:11pt;text-transform:uppercase;letter-spacing:.5px;color:#011C35;border-bottom:2px solid #3bafbe;padding-bottom:3px;margin:18px 0 6px}p{margin:4px 0}.s{background:#e7f6f8;padding:10px 12px;border-radius:6px;margin:10px 0}li{margin:5px 0}small{color:#6a7886;display:block}.m{color:#6a7886;font-size:9pt}</style>
       <h1>${esc(p.name)}: MD briefing</h1><p class="m">${esc(nzDate(M.from))} to ${esc(nzDate(M.today))}</p><div class="s">${esc(ST.ai || M.head.join(' '))}</div>
-      ${M.sections.map(s => `<h2>${esc(s.title)}</h2>${s.rows.length ? `<ol>${s.rows.map(r => `<li>${r.ref ? `<b>${esc(r.ref)}</b> ` : ''}${esc(r.text)}${r.meta ? `<small>${esc(r.meta)}</small>` : ''}</li>`).join('')}</ol>` : `<p>${esc(s.none)}</p>`}`).join('')}
+      ${M.sections.map(s => `<h2>${esc(s.title)}</h2>${s.rows.length ? `<ol>${s.rows.slice(0, ST.all[s.k] ? 999 : CAP).map(r => `<li>${r.ref ? `<b>${esc(r.ref)}</b> ` : ''}${esc(r.text)}${r.meta ? `<small>${esc(r.meta)}</small>` : ''}</li>`).join('')}</ol>${s.rows.length > CAP && !ST.all[s.k] ? `<p class="m">and ${s.rows.length - CAP} more in the register.</p>` : ''}` : `<p>${esc(s.none)}</p>`}`).join('')}
       <p class="m">Prepared from the project registers in Resero Site. Each line carries its register reference.</p>`); w.document.close(); w.focus(); setTimeout(() => w.print(), 300); };
   $('mbAI').onclick = async () => { const b = $('mbAI'); b.disabled = true; b.textContent = 'Writing…';
     try { const ans = await aiCall(`You are writing the opening summary of a weekly project briefing for the Managing Director of a New Zealand project management firm. Use ONLY the facts in the briefing below. Do not add anything that is not there, and do not give advice. Write three or four plain sentences in New Zealand English: where the project stands, what needs the MD's decision or attention first, and what is overdue. No headings, no bullet points, no em dashes.\n\n${text(M)}`);
