@@ -6,6 +6,7 @@
 //   Meetings     the three meeting series share the registers above; each meeting links to its recording (TicNote)
 // Everything here is kept in the project's "contract" collection, which only project admins can read or write
 // (see firestore.rules): assessment notes and positions must never reach the contractor or consultants.
+import { canPcg, openPcg } from './pcg.js';
 import { S, can } from './state.js';
 import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDate, natural, download, loadScript } from './util.js';
 import { aiCall } from './ai.js';
@@ -130,7 +131,7 @@ function now() {
   const k = (b, s, t) => `<div class="kpi" data-go="${t}"><span>${s}</span><b>${b}</b></div>`;
   body(`${all().length <= 1 && !c.contractor ? '<div class="empty2" style="margin-bottom:12px"><b>Start in Set-up.</b> Enter the contract periods and rates, then bring in the RFI register and the PCG data file from the Information and Actions tabs.</div>' : ''}
     <div class="kpis">${k(T.length, `Live notices and claims${unq ? ` · ${unq} with no period claimed` : ''}`, 'time')}${k(ex.days ? ex.days + ' WD' : 'None', `Working Days claimed${ex.days ? ` · ${money(ex.ld)} LD relief · ${money(ex.cost)} time cost` : ''}`, 'time')}${k(`${late.length} of ${I.length}`, 'Open information items past the date required', 'info')}${k(D.filter(d => d.stage === 'Awaiting decision').length, 'Matters awaiting a decision', 'dec')}${k(D.filter(d => d.stage !== 'Awaiting decision').length, 'Decisions made, not yet confirmed on site', 'dec')}${k(`${A.filter(overdue).length} of ${A.length}`, 'Open actions overdue', 'act')}</div>
-    <div class="fbar"><h2 style="font-size:15px">Needs attention</h2><span style="flex:1"></span>${of('prog').length ? '<button class="btn2 go" id="cWalk">Site walk</button>' : ''}<button class="btn2 go" id="cMd">📋 MD briefing</button><button class="btn2" id="cBrief">Weekly client update</button><button class="btn2" id="cLet">Letters</button><button class="btn2" id="cChase">Chase list by consultant</button><button class="btn2" id="cPcg">PCG report section</button></div>
+    <div class="fbar"><h2 style="font-size:15px">Needs attention</h2><span style="flex:1"></span>${of('prog').length ? '<button class="btn2 go" id="cWalk">Site walk</button>' : ''}<button class="btn2 go" id="cMd">📋 MD briefing</button>${canPcg() ? '<button class="btn2 go" id="cRep">📄 PCG reports</button>' : ''}<button class="btn2" id="cBrief">Weekly client update</button><button class="btn2" id="cLet">Letters</button><button class="btn2" id="cChase">Chase list by consultant</button><button class="btn2" id="cPcg">PCG report section</button></div>
     ${R.length ? `<table class="ftable"><tr><th>Item</th><th>Position</th><th class="hm">With</th><th>Date</th></tr>${R.slice(0, F.allNow ? 200 : 12).map(r => `<tr class="click" data-id="${esc(r.id)}" data-tab="${r.tab}"><td><b>${esc(r.what.slice(0, 90))}</b></td><td>${st(r.cls === 'bad' ? 'Overdue' : r.cls === 'warn' ? 'Watch' : 'Running', r.cls)} ${esc(r.txt)}</td><td class="hm">${esc(r.who)}</td><td>${r.due ? esc(nzDate(r.due)) : ''}</td></tr>`).join('')}</table>${R.length > 12 ? `<p class="small"><a href="#" id="cMore">${F.allNow ? 'Show the first 12 only' : `Show all ${R.length}`}</a></p>` : ''}` : '<div class="empty2">Nothing is overdue or due within three Working Days.</div>'}`);
   document.querySelectorAll('.kpi[data-go]').forEach(x => x.onclick = () => { TAB = x.dataset.go; view(); });
   document.querySelectorAll('#cBody tr[data-id]').forEach(r => r.onclick = () => openItem(all().find(x => x.id === r.dataset.id)));
@@ -139,6 +140,7 @@ function now() {
   X2.inboxNote();
   $('cLet').onclick = () => X2.letters();
   $('cMd').onclick = () => import('./mdbrief.js').then(m => m.openBrief());
+  if ($('cRep')) $('cRep').onclick = () => openPcg();
   $('cBrief').onclick = () => outBox('Weekly client update', briefText(), 'Plain wording for the client. It carries no assessment notes. Check it, then copy it into your email.');
   $('cChase').onclick = () => outBox('Chase list by consultant', chaseText(), 'One block for each company holding open information, oldest need date first.');
   $('cPcg').onclick = () => outBox('PCG report: time and information', pcgText(), 'For the programme and design sections of the PCG report.');

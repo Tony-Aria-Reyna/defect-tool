@@ -19,6 +19,16 @@ service firebase.storage {
     function restrictedOk(pid) { return isAdmin(pid) || (canRead(pid) && request.auth.token.email_verified == true
       && firestore.get(/databases/(default)/documents/projects/$(pid)).data.get('restrictedTo', []).hasAny([request.auth.token.email.lower(), request.auth.token.email.lower().split('@')[1]])); }
 
+    // PCG reports (the report tool and its data files): Resero Property staff only, by a confirmed email address.
+    // Project membership does not open these; nothing is deleted from here.
+    function resero() { return request.auth != null && request.auth.token.email_verified == true
+      && request.auth.token.email.lower().split('@')[1] == 'reseroproperty.co.nz'; }
+    match /pcg/{rest=**} {
+      allow read: if resero();
+      allow create, update: if resero() && request.resource.size < 40 * 1024 * 1024;
+      allow delete: if false;
+    }
+
     // Restricted documents (credentials, bonds, guarantees, insurances): admins and the people the project lists
     match /projects/{pid}/restricted/{rest=**} {
       allow read: if restrictedOk(pid);

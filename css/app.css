@@ -856,3 +856,8 @@ tr.mlrev td{background:#f0f9f3}tr.mlrev td.mlck{border-left:3px solid #2e9b5f}.m
 .emsug{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;margin-top:4px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.12);max-height:220px;overflow:auto}.emsug button{border:0;background:#fff;text-align:left;padding:8px 10px;font-size:13px;cursor:pointer}.emsug button:hover{background:var(--tealL,#e7f6f8)}.emsug b{margin-right:6px}
 
 .mdb h3{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--navy);border-bottom:2px solid var(--teal);padding-bottom:4px;margin:18px 0 8px}.mdb h3 .muted{font-weight:400}.mdbh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.mdbh h2{margin:0}.mdbsum{background:#e7f6f8;border-radius:8px;padding:10px 14px;margin:10px 0;font-size:14px}.mdbsum p{margin:2px 0}.mdbl{display:flex;flex-direction:column;gap:2px}.mdbr{display:grid;grid-template-columns:74px 1fr;gap:10px;padding:7px 6px;border-radius:6px;align-items:start;font-size:13px}.mdbr .st{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mdbr b{font-weight:600}.mdbr small{display:block;color:var(--muted);margin-top:1px}.mdbr.click{cursor:pointer}.mdbr.click:hover{background:#f2f7f9}
+.pcgov{position:fixed;inset:0;z-index:4000;background:#fff;display:flex;flex-direction:column}
+.pcgbar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#011C35;color:#fff;font-size:14px}
+.pcgbar .muted{color:#BFD3DC}
+.pcgov iframe{flex:1;border:0;width:100%}
+.pcgrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e3e7ec}
