@@ -12,6 +12,7 @@ import { $, esc, toast, modal, closeModal, busy, confirmBox, uid, todayISO, nzDa
 import { aiCall } from './ai.js';
 import { addWD, wdBetween, REGIONS } from './workdays.js';
 import * as X2 from './contract2.js';
+import * as PC from './procore.js';
 
 export const COLL = 'contract', SET_ID = '_settings';
 export const all = () => (S.fm && S.fm.contract) || [];
@@ -92,8 +93,8 @@ export const overdue = x => !!(x.due && x.due < todayISO());
 let TAB = 'now';
 export const F = { q: '', show: 'open', owner: '', series: '' };
 // Four groups, with This week as the front page. Each group keeps its own last-opened tab.
-const GROUPS = [['now', 'This week', ['now']], ['g-time', 'Time', ['time', 'delay', 'prog', 'wx']], ['g-info', 'Information and variations', ['info', 'vpr']], ['g-dec', 'Decisions and actions', ['dec', 'act', 'mtg']], ['g-con', 'Contract', ['obl', 'in', 'set']]];
-const TABS = [['now', 'This week'], ['time', 'Notices and claims'], ['delay', 'Delay events'], ['prog', 'Programme'], ['wx', 'Weather'], ['info', 'Information (RFIs)'], ['vpr', 'Variations'], ['dec', 'Decisions'], ['act', 'Actions'], ['mtg', 'Meetings'], ['obl', 'Obligations'], ['in', 'Intake'], ['set', 'Set-up']];
+const GROUPS = [['now', 'This week', ['now']], ['g-time', 'Time', ['time', 'delay', 'prog', 'wx']], ['g-info', 'Information and variations', ['info', 'vpr', 'pc']], ['g-dec', 'Decisions and actions', ['dec', 'act', 'mtg']], ['g-con', 'Contract', ['obl', 'in', 'set']]];
+const TABS = [['now', 'This week'], ['time', 'Notices and claims'], ['delay', 'Delay events'], ['prog', 'Programme'], ['wx', 'Weather'], ['info', 'Information (RFIs)'], ['vpr', 'Variations'], ['pc', 'Procore trail'], ['dec', 'Decisions'], ['act', 'Actions'], ['mtg', 'Meetings'], ['obl', 'Obligations'], ['in', 'Intake'], ['set', 'Set-up']];
 const LAST = {};
 export const groupOf = t => GROUPS.find(g => g[2].includes(t)) || GROUPS[0];
 export const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
@@ -109,7 +110,7 @@ export function view() {
     <p class="muted small cnote">Visible to project admins only. Nothing here is shown to the contractor, consultants or the client.</p><div id="cBody"></div>`;
   document.querySelectorAll('.cgroups button').forEach(b => b.onclick = () => { const g = GROUPS.find(x => x[0] === b.dataset.g); TAB = LAST[g[0]] || g[2][0]; F.q = ''; F.owner = ''; view(); });
   document.querySelectorAll('.csub button').forEach(b => b.onclick = () => { TAB = b.dataset.t; F.q = ''; F.owner = ''; view(); });
-  ({ now, time: timeView, info: infoView, dec: decView, act: actView, mtg: mtgView, set: setView, delay: X2.delayView, prog: X2.progView, wx: X2.wxView, vpr: X2.vprView, obl: X2.oblView, in: X2.intakeView })[TAB]();
+  ({ now, time: timeView, info: infoView, dec: decView, act: actView, mtg: mtgView, set: setView, delay: X2.delayView, prog: X2.progView, wx: X2.wxView, vpr: X2.vprView, obl: X2.oblView, in: X2.intakeView, pc: PC.pcView })[TAB]();
 }
 export const body = html => { $('cBody').innerHTML = html; };
 export const rowClick = (sel, fn) => document.querySelectorAll(sel).forEach(r => r.onclick = e => { if (e.target.closest('button,a,select,input')) return; fn(all().find(x => x.id === r.dataset.id)); });
