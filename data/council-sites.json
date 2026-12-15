@@ -1,6 +1,6 @@
 {
  "scan": "2026-12-15",
- "source": "Auckland Council site watch, plus Kāinga Ora land sales",
+ "source": "Auckland Council site watch, Kāinga Ora land sales and open-market listings",
  "sites": [
   {
    "name": "3 Kings Road, Panmure",
@@ -1380,6 +1380,803 @@
    "lat": -36.72738,
    "lng": 174.71327,
    "checked": "2026-12-15"
+  },
+  {
+   "id": "om-holmes-west-harbour",
+   "name": "5-13 Holmes Drive, West Harbour",
+   "avail": "sale",
+   "availNote": "On the open market (Wesley Gerber, Bayleys). Listed 4 Jul 2025; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Mixed Housing Urban",
+   "ask": "Asking $2,365,000 plus GST",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "ask",
+      "Bus (Westgate pedestrian bridge) about 100 m; Westgate town centre nearby. No train"
+     ],
+     "ground": [
+      "ask",
+      "A flood plain and four overland flow paths mapped on or near the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "ask",
+      "Bus (Westgate pedestrian bridge) about 100 m; Westgate town centre nearby. No train"
+     ],
+     "ground": [
+      "ask",
+      "A flood plain and four overland flow paths mapped on or near the site"
+     ]
+    }
+   },
+   "notes": "Five titles. Asking price is about $541 per m², the cheapest per m² on this list. Agent: Wesley Gerber, Bayleys.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/west-harbour/5-7-9-11-and-13-holmes-drive/HeAWR"
+    }
+   ],
+   "lat": -36.82255,
+   "lng": 174.61662,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 4368
+  },
+  {
+   "id": "om-sunhill-henderson",
+   "name": "9 and 11 Sunhill Road and 101 and 103 Awaroa Road, Henderson",
+   "avail": "sale",
+   "availNote": "On the open market (Mike Fotu, Cooper & Co (NAI Harcourts North Shore)). Listed 23 Aug 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Mixed Housing Suburban",
+   "ask": "Deadline private treaty; price on application",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Suburban"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop (Awaroa Road) about 40 m; Sunnyvale station about 1 km"
+     ],
+     "ground": [
+      "ask",
+      "One overland flow path mapped near the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Suburban"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop (Awaroa Road) about 40 m; Sunnyvale station about 1 km"
+     ],
+     "ground": [
+      "ask",
+      "One overland flow path mapped near the site"
+     ]
+    }
+   },
+   "notes": "Shovel-ready: resource consent for 46 two-bedroom terrace homes in 8 blocks, unit title subdivision consented, building consents issued, growth charges paid, engineering approval obtained. Two-storey terraces would need checking for older residents. Agent: Mike Fotu, Cooper & Co (NAI Harcourts North Shore).",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/henderson/9-11-sunhill-road-and-101-103-awaroa-road/jtfE4"
+    }
+   ],
+   "lat": -36.89876,
+   "lng": 174.6428,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 5537
+  },
+  {
+   "id": "om-school-morningside",
+   "name": "1A School Road, Morningside",
+   "avail": "sale",
+   "availNote": "On the open market (Damien Bullick, Bayleys). Listed 22 Oct 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Terrace Housing and Apartment Building",
+   "ask": "Price by negotiation",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Morningside station about 390 m; bus (Morningside shops) about 170 m; Kingsland village a short walk"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Morningside station about 390 m; bus (Morningside shops) about 170 m; Kingsland village a short walk"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    }
+   },
+   "notes": "North-facing corner site next to a reserve, with city views once built. Agent: Damien Bullick, Bayleys.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/morningside/1a-school-road/g4hA3"
+    }
+   ],
+   "lat": -36.87216,
+   "lng": 174.73786,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 2084
+  },
+  {
+   "id": "om-huka-birkenhead",
+   "name": "6 Huka Road, Birkenhead",
+   "avail": "sale",
+   "availNote": "On the open market (Michael Nees, Bayleys). Listed 22 Apr 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Terrace Housing and Apartment Building",
+   "ask": "Mortgagee sale; price by negotiation",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Bus (Birkenhead Square) about 110 m; near Birkenhead village and Highbury shops"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped nearby"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Bus (Birkenhead Square) about 110 m; near Birkenhead village and Highbury shops"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped nearby"
+     ]
+    }
+   },
+   "notes": "Mortgagee sale, which may mean a quicker deal. Marketed with consented development potential. Agent: Michael Nees, Bayleys.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/birkenhead/6-huka-road/AHF4O"
+    }
+   ],
+   "lat": -36.81265,
+   "lng": 174.7226,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 2411
+  },
+  {
+   "id": "om-chapel-flat-bush",
+   "name": "180 Chapel Road, Flat Bush",
+   "avail": "sale",
+   "availNote": "On the open market (Cameron Melhuish, Bayleys). Listed 21 Aug 2025; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Terrace Housing and Apartment Building",
+   "ask": "Price by negotiation",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Bus (Chapel Road/Ormiston Road) about 80 m; short walk to Ormiston town centre and Ormiston Hospital"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped nearby"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Bus (Chapel Road/Ormiston Road) about 80 m; short walk to Ormiston town centre and Ormiston Hospital"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped nearby"
+     ]
+    }
+   },
+   "notes": "Marketed as a THAB site with consent. Agent: Cameron Melhuish, Bayleys.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/flat-bush/180-chapel-road/izC5a"
+    }
+   ],
+   "lat": -36.96542,
+   "lng": 174.90561,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 7461
+  },
+  {
+   "id": "om-dominion-1370",
+   "name": "1370-1376 Dominion Road, Mount Roskill",
+   "avail": "sale",
+   "availNote": "On the open market (Owen Ding, Bayleys). Listed 13 Mar 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Mixed Housing Urban",
+   "ask": "Price by negotiation; vacant possession",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Bus (Puketāpapa) about 15 m; walk to the Stoddard Road shops"
+     ],
+     "ground": [
+      "ask",
+      "A flood plain and two overland flow paths mapped on or near the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Bus (Puketāpapa) about 15 m; walk to the Stoddard Road shops"
+     ],
+     "ground": [
+      "ask",
+      "A flood plain and two overland flow paths mapped on or near the site"
+     ]
+    }
+   },
+   "notes": "Corner of Dominion Road and the Southwestern Motorway corridor; check traffic noise. Agent: Owen Ding, Bayleys.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/mount-roskill/1370-1376-dominion-road/dJjZA"
+    }
+   ],
+   "lat": -36.91246,
+   "lng": 174.73938,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 2797
+  },
+  {
+   "id": "om-picton-howick",
+   "name": "65 Picton Street, Howick",
+   "avail": "sale",
+   "availNote": "On the open market (Mike Hoeft, Ray White Commercial). Listed 13 Oct 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Business: Town Centre",
+   "ask": "Price by negotiation; information memorandum on signing a confidentiality deed",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Town Centre: apartments allowed"
+     ],
+     "loc": [
+      "pass",
+      "In Howick village; bus (Howick Village) about 90 m"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Town Centre: apartments allowed"
+     ],
+     "loc": [
+      "pass",
+      "In Howick village; bus (Howick Village) about 90 m"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    }
+   },
+   "notes": "Freehold block with leases and holding income; could be held and redeveloped later. Agent: Mike Hoeft, Ray White Commercial.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/howick/65-picton-street/eExU7"
+    }
+   ],
+   "lat": -36.894,
+   "lng": 174.93131,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 3962
+  },
+  {
+   "id": "om-ireland-panmure",
+   "name": "4 Ireland Road and 7 Lagoon Drive, Panmure",
+   "avail": "sale",
+   "availNote": "On the open market (Tommy Zhang, Bayleys). Listed 14 Oct 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Business: Town Centre",
+   "ask": "Deadline private treaty",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Town Centre: apartments allowed"
+     ],
+     "loc": [
+      "pass",
+      "Panmure station about 230 m; bus about 110 m; Panmure town centre"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped nearby"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Town Centre: apartments allowed"
+     ],
+     "loc": [
+      "pass",
+      "Panmure station about 230 m; bus about 110 m; Panmure town centre"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped nearby"
+     ]
+    }
+   },
+   "notes": "Prominent corner with holding income. Land area not clear from the listing; ask the agent. Agent: Tommy Zhang, Bayleys.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/panmure/4-ireland-road-and-7-lagoon-drive/b6NZo"
+    }
+   ],
+   "lat": -36.89954,
+   "lng": 174.85098,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "sizeNote": "Ask the agent; the listing does not state it clearly"
+  },
+  {
+   "id": "om-long-bay-superlot",
+   "name": "83 Te Oneroa Way and 22-24 Kiokio Street, Long Bay",
+   "avail": "unsure",
+   "availNote": "Deadline sale listed 26 Jun 2026; still advertised on OneRoof, checked 15 Dec 2026, but no deadline date shown.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Terrace Housing and Apartment Building",
+   "ask": "Deadline private treaty",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Bus (Long Bay Village) about 100 m; Long Bay village shops"
+     ],
+     "ground": [
+      "ask",
+      "Five overland flow paths mapped nearby"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Bus (Long Bay Village) about 100 m; Long Bay village shops"
+     ],
+     "ground": [
+      "ask",
+      "Five overland flow paths mapped nearby"
+     ]
+    }
+   },
+   "notes": "Last superlot in Long Bay village. The deadline may have passed; check it is still available. Agent: Layne Harwood, Bayleys.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/long-bay/83-te-oneroa-way-and-22-24-kiokio-street/d5ALd"
+    }
+   ],
+   "lat": -36.6855,
+   "lng": 174.74197,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 2621
+  },
+  {
+   "id": "om-gsr-papakura-520",
+   "name": "520 Great South Road, Papakura",
+   "avail": "sale",
+   "availNote": "On the open market (Aman Gulia, Harcourts (JK Realty Group)). Listed 4 Mar 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Mixed Housing Urban",
+   "ask": "Price by negotiation; vendor says present all offers",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "ask",
+      "Bus (Parkhaven Drive) about 230 m; Drury station about 1.8 km; check shops"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "ask",
+      "Bus (Parkhaven Drive) about 230 m; Drury station about 1.8 km; check shops"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    }
+   },
+   "notes": "Resource consent approved for 101 homes; can be bought and built in stages. Large site; area to confirm with the agent. Agent: Aman Gulia, Harcourts (JK Realty Group).",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/papakura/520-great-south-road/3j4oa"
+    }
+   ],
+   "lat": -37.08948,
+   "lng": 174.94447,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "sizeNote": "Large; consented for 101 homes (council parcel about 4.75 ha)"
+  },
+  {
+   "id": "om-rendall-eden-terrace",
+   "name": "3-11 Rendall Place, Eden Terrace",
+   "avail": "sale",
+   "availNote": "On the open market (Nikko Boxall, Colliers). Listed 19 Jun 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Business: Mixed Use",
+   "ask": "Price by negotiation; motivated vendor",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Use: apartments allowed"
+     ],
+     "loc": [
+      "pass",
+      "Next to Basque Park, near the new Mt Eden station and Uptown"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Use: apartments allowed"
+     ],
+     "loc": [
+      "pass",
+      "Next to Basque Park, near the new Mt Eden station and Uptown"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    }
+   },
+   "notes": "Resource consent approved for a staged scheme of about 40 terraces and apartments. Four titles, holding income, 34 car parks. Agent: Nikko Boxall, Colliers.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/eden-terrace/3-11-rendall-place/odOrH"
+    }
+   ],
+   "lat": -36.8645,
+   "lng": 174.7568,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 2279,
+   "pinNote": "Pin is approximate (Rendall Place)"
+  },
+  {
+   "id": "om-bucklands-245",
+   "name": "245 Bucklands Beach Road, Bucklands Beach",
+   "avail": "sale",
+   "availNote": "On the open market (Mike Adams, Bayleys). Listed 16 Oct 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Mixed Housing Suburban",
+   "ask": "Price by negotiation",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Suburban"
+     ],
+     "loc": [
+      "ask",
+      "Bus (Oliver Road) about 280 m; near Half Moon Bay ferry; check shops"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped nearby"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Suburban"
+     ],
+     "loc": [
+      "ask",
+      "Bus (Oliver Road) about 280 m; near Half Moon Bay ferry; check shops"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped nearby"
+     ]
+    }
+   },
+   "notes": "Church site with auditorium, childcare (holding income) and a 5-bedroom house. Size shown is the council parcel; confirm with the agent. Next to Summerset Half Moon Bay retirement village. Agent: Mike Adams, Bayleys.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/bucklands-beach/245-bucklands-beach-road/QcN12"
+    }
+   ],
+   "lat": -36.88151,
+   "lng": 174.91047,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 6338
+  },
+  {
+   "id": "om-taharoto-takapuna",
+   "name": "28-30 Taharoto Road, Takapuna",
+   "avail": "sale",
+   "availNote": "On the open market (Shoneet Chand, Colliers). Listed 2 Jul 2026; still advertised on OneRoof, checked 15 Dec 2026.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Business: Mixed Use (mostly)",
+   "ask": "Price by negotiation",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Use: apartments allowed"
+     ],
+     "loc": [
+      "ask",
+      "On a main road; check bus stops and walking routes to Takapuna centre"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Use: apartments allowed"
+     ],
+     "loc": [
+      "ask",
+      "On a main road; check bus stops and walking routes to Takapuna centre"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    }
+   },
+   "notes": "Two titles with 22 accommodation units and a manager's house, returning about $425,000 a year net. Agent: Shoneet Chand, Colliers.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/takapuna/28-30-taharoto-road/0rsix"
+    }
+   ],
+   "lat": -36.7835,
+   "lng": 174.7622,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 3483,
+   "pinNote": "Pin is approximate (Taharoto Road)"
+  },
+  {
+   "id": "om-gsr-takanini-120",
+   "name": "120-128 Great South Road, Takanini",
+   "avail": "unsure",
+   "availNote": "Deadline sale closed 24 Jun 2026 but the listing is still up (checked 15 Dec 2026); ask whether it sold.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Residential: Mixed Housing Urban",
+   "ask": "Deadline sale closed 24 Jun 2026; still advertised",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Takaanini station about 350 m; bus about 40 m"
+     ],
+     "ground": [
+      "ask",
+      "Two flood plains and an overland flow path mapped on or near the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Takaanini station about 350 m; bus about 40 m"
+     ],
+     "ground": [
+      "ask",
+      "Two flood plains and an overland flow path mapped on or near the site"
+     ]
+    }
+   },
+   "notes": "Five houses and a car yard, about $212,000 a year in rent. Titles can be bought separately. Agent: Gawan Bakshi, Colliers.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/takanini/120-128-great-south-road/9XZTm"
+    }
+   ],
+   "lat": -37.04029,
+   "lng": 174.91565,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 5388
+  },
+  {
+   "id": "om-kolmar-papatoetoe",
+   "name": "158 Kolmar Road, Papatoetoe",
+   "avail": "unsure",
+   "availNote": "Deadline sale closed 25 Mar 2026 but the listing is still up (checked 15 Dec 2026); ask whether it sold.",
+   "owner": "Private owner (open market)",
+   "lastSale": "Not checked; order the title to confirm",
+   "zoning": "Business: Town Centre",
+   "ask": "Deadline sale closed 25 Mar 2026; still advertised",
+   "priceNote": "No council valuation looked up yet",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Town Centre: apartments allowed"
+     ],
+     "loc": [
+      "ask",
+      "Bus (Saint Johns Church) about 220 m; Papatoetoe station about 1.2 km"
+     ],
+     "ground": [
+      "ask",
+      "One overland flow path mapped near the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Town Centre: apartments allowed"
+     ],
+     "loc": [
+      "ask",
+      "Bus (Saint Johns Church) about 220 m; Papatoetoe station about 1.2 km"
+     ],
+     "ground": [
+      "ask",
+      "One overland flow path mapped near the site"
+     ]
+    }
+   },
+   "notes": "Retail buildings (4,150 m²) with about $276,000 a year in rent; a longer-term redevelopment. Agent: Gawan Bakshi, Colliers.",
+   "listings": [
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/papatoetoe/158-kolmar-road/VPm3j"
+    }
+   ],
+   "lat": -36.97031,
+   "lng": 174.8588,
+   "checked": "2026-12-15",
+   "source": "open market",
+   "area": 7454
   }
  ]
 }
