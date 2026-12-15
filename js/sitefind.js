@@ -84,8 +84,8 @@ export function view() {
   $('fmView').innerHTML = `<div class="fbar"><h2>Site finder</h2><span class="seg sfseg">${Object.entries(C).map(([k, l]) => `<button data-cl="${k}" class="${V.cl === k ? 'on' : ''}">For ${esc(l)}</button>`).join('')}</span>
     <input type="search" id="sfQ" placeholder="Search sites" value="${esc(V.q)}"><label class="small muted">Smallest site <input id="sfMin" type="number" min="0" step="50" value="${cfg().min[V.cl]}" style="width:84px;padding:6px;border:1px solid var(--line);border-radius:6px"> m²</label>
     <span class="sp"></span><button class="btn2" id="sfAdd">＋ Add a site</button><button class="btn2" id="sfXls">⬇ List (CSV)</button></div>
-  <p class="note sfsum">${L.length ? `${live} of ${L.length} sites may still be available. ${n.todo || 0} to decide for ${esc(C[V.cl])}.` : 'No sites yet.'}${scan ? ` <span class="muted">Latest council scan: ${esc(nzDate(scan.scan))}.</span>` : ''}</p>
-  ${nu.length + ch.length ? `<div class="fmwarn"><b>The latest council scan has ${nu.length} new and ${ch.length} updated site${nu.length + ch.length === 1 ? '' : 's'}.</b><span>Your decisions and notes are kept.</span><button class="btn2 go" id="sfScan">Bring them in</button></div>` : ''}
+  <p class="note sfsum">${L.length ? `${live} of ${L.length} sites may still be available. ${n.todo || 0} to decide for ${esc(C[V.cl])}.` : 'No sites yet.'}${scan ? ` <span class="muted">Latest site scan: ${esc(nzDate(scan.scan))}.</span>` : ''}</p>
+  ${nu.length + ch.length ? `<div class="fmwarn"><b>The latest site scan has ${nu.length} new and ${ch.length} updated site${nu.length + ch.length === 1 ? '' : 's'}.</b><span>Your decisions and notes are kept.</span><button class="btn2 go" id="sfScan">Bring them in</button></div>` : ''}
   <div class="sftabs">${TABS.map(([k, l]) => `<button class="${V.tab === k ? 'on' : ''}" data-t="${k}">${l} <b>${n[k] || 0}</b></button>`).join('')}</div>
   <div id="sfList">${list.length ? list.map(card).join('') : `<p class="muted" style="padding:24px 0">${V.q ? 'No sites match that search.' : { todo: 'Nothing left to decide for this client.', yes: 'No sites marked Yes yet.', check: 'Nothing waiting on a check.', no: 'No sites ruled out yet.', gone: 'No sold sites.' }[V.tab]}</p>`}</div>`;
   keepOpen.forEach(id => { const c = document.querySelector(`.sfc[data-id="${CSS.escape(id)}"] details`); if (c) c.open = true; }); $('fmView').scrollTop = sy;
@@ -117,10 +117,10 @@ const EF = [['name', 'Address or name'], ['avail', 'Availability'], ['availNote'
 function edit(s) {
   const isNew = !s, o = s || { avail: 'sale' };
   modal(`<h2>${isNew ? 'Add a site' : 'Edit details'}</h2><div class="grid">${EF.map(([k, l]) => k === 'avail' ? `<label class="f">${l}<select id="se_avail">${Object.entries(AV).map(([v, [t]]) => `<option value="${v}" ${o.avail === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : k === 'listing' ? (isNew ? `<label class="f full">${l}<input id="se_listing"></label>` : '') : `<label class="f ${['name', 'availNote', 'notes', 'zoning'].includes(k) ? 'full' : ''}">${l}<input id="se_${k}" ${k === 'area' || k === 'cv' ? 'type="number" min="0"' : ''} value="${esc(o[k] ?? '')}"></label>`).join('')}</div>
-  <p class="note">${isNew ? 'The pin is placed from the address when you save. ' : ''}What you change here is kept when a later council scan comes in.</p>
+  <p class="note">${isNew ? 'The pin is placed from the address when you save. ' : ''}What you change here is kept when a later site scan comes in.</p>
   <div class="mact">${isNew ? '' : '<button class="btn2" id="seDel" style="color:#a32222">Delete</button>'}<span class="sp"></span><button class="btn2" id="seX">Cancel</button><button class="btn2 go" id="seOk">Save</button></div>`);
   $('seX').onclick = closeModal;
-  if ($('seDel')) $('seDel').onclick = async () => { if (!(await confirmBox(`Delete ${o.name}? Its decisions go too. If it is in the council scan it will be offered again.`, 'Delete'))) return; await S.store.deleteItem(S.project.id, COLL, o.id); closeModal(); };
+  if ($('seDel')) $('seDel').onclick = async () => { if (!(await confirmBox(`Delete ${o.name}? Its decisions go too. If it is in the site scan it will be offered again.`, 'Delete'))) return; await S.store.deleteItem(S.project.id, COLL, o.id); closeModal(); };
   $('seOk').onclick = async () => {
     const n = { ...o }, lock = new Set(o.locked || []);
     EF.forEach(([k]) => { if (k === 'listing') return; let v = $('se_' + k).value.trim(); if (k === 'area' || k === 'cv') v = v ? +v : null; if ((o[k] ?? '') !== (v ?? '')) { lock.add(k); if (v === null || v === '') delete n[k]; else n[k] = v; } });

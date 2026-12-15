@@ -1,6 +1,6 @@
 {
  "scan": "2026-12-15",
- "source": "Auckland Council site watch",
+ "source": "Auckland Council site watch, plus Kāinga Ora land sales",
  "sites": [
   {
    "name": "3 Kings Road, Panmure",
@@ -828,6 +828,558 @@
    "id": "paerata-997",
    "lat": -37.16274,
    "lng": 174.89333
+  },
+  {
+   "id": "ko-roskill-rs10",
+   "name": "5-9 Roseman Avenue and 11-13 Youth Street, Mount Roskill (Kāinga Ora RS-10)",
+   "avail": "sale",
+   "availNote": "Listed for sale by Kāinga Ora, available for immediate handover. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (Crown housing agency), selling through its land sales team",
+   "lastSale": "Kāinga Ora superlot; no open-market sale found",
+   "area": 5958,
+   "zoning": "Residential: Mixed Housing Urban",
+   "ask": "By enquiry; resource consent approved for about 28 homes",
+   "priceNote": "No price published",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop (Youth Street) about 190 m, New World about 630 m, GP about 700 m. No train within 3.5 km"
+     ],
+     "ground": [
+      "ask",
+      "South and east facing. Two overland flow paths mapped close to the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop (Youth Street) about 190 m, New World about 630 m, GP about 700 m. No train within 3.5 km"
+     ],
+     "ground": [
+      "ask",
+      "South and east facing. Two overland flow paths mapped close to the site"
+     ]
+    }
+   },
+   "notes": "Approved consent and site plans are for a mixed scheme of about 28 homes; a seniors scheme would need its own consent. Homes must meet the Kāinga Ora Design Guidelines. Build to rent and affordable options encouraged, no minimum. Enquiries: landsales.udd@kaingaora.govt.nz.",
+   "listings": [
+    {
+     "t": "Kāinga Ora land sales",
+     "u": "https://uddlandsales.co.nz/land-for-sale/mt-roskill-roskill-south-rs10/"
+    }
+   ],
+   "lat": -36.91401,
+   "lng": 174.73646,
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-roskill-rs36i",
+   "name": "530-534 Richardson Road, Mount Roskill (Kāinga Ora RS-36i)",
+   "avail": "sale",
+   "availNote": "Listed as available by Kāinga Ora, immediate handover. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (Crown housing agency), selling through its land sales team",
+   "lastSale": "Kāinga Ora superlot; no open-market sale found",
+   "area": 1999,
+   "zoning": "Residential: Mixed Housing Urban",
+   "ask": "Offers over $1,000 per m² (about $2.0m)",
+   "priceNote": "Offers over $1,000 per m²",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop (Playfair Road) about 110 m, GP about 500 m, New World about 960 m"
+     ],
+     "ground": [
+      "ask",
+      "Not checked; resource and building consents approved"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop (Playfair Road) about 110 m, GP about 500 m, New World about 960 m"
+     ],
+     "ground": [
+      "ask",
+      "Not checked; resource and building consents approved"
+     ]
+    }
+   },
+   "notes": "Resource and building consent approved for 12 terraces and duplexes, which can be bought from the developer; a seniors scheme would need redesign. Neighbouring lot RS-21 (16 Kallu Crescent, 843 m²) is also for sale. Homes must meet the Kāinga Ora Design Guidelines. Build to rent and affordable options encouraged, no minimum. Enquiries: landsales.udd@kaingaora.govt.nz.",
+   "listings": [
+    {
+     "t": "Kāinga Ora land sales",
+     "u": "https://uddlandsales.co.nz/land-for-sale/mt-roskill-roskill-south-rs36i-rs21/"
+    }
+   ],
+   "lat": -36.91717,
+   "lng": 174.73274,
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-waikowhai-wk035",
+   "name": "Albrecht Avenue and Skipper Avenue, Mount Roskill (Kāinga Ora Waikōwhai Stage 4: WK-035B, C and F)",
+   "avail": "sale",
+   "availNote": "Three superlots listed for sale; handover late 2027. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (Crown housing agency), selling through its land sales team",
+   "lastSale": "Kāinga Ora superlots; no open-market sale found",
+   "area": 8247,
+   "sizeNote": "Three superlots: WK-035B 4,714 m², WK-035C 7,471 m², WK-035F 8,247 m²",
+   "zoning": "Residential: Mixed Housing Suburban",
+   "ask": "Over $880 per m² plus a revenue share",
+   "priceNote": "Over $880 per m² plus a revenue share",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Suburban; lower density than Urban"
+     ],
+     "loc": [
+      "ask",
+      "Bus stops about 210-320 m, GP about 500 m, but the nearest supermarket found is about 1.5 km"
+     ],
+     "ground": [
+      "ask",
+      "Four overland flow paths mapped near Skipper Avenue"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Suburban; lower density than Urban"
+     ],
+     "loc": [
+      "ask",
+      "Bus stops about 210-320 m, GP about 500 m, but the nearest supermarket found is about 1.5 km"
+     ],
+     "ground": [
+      "ask",
+      "Four overland flow paths mapped near Skipper Avenue"
+     ]
+    }
+   },
+   "notes": "Size shown is the largest lot (WK-035F). Addresses: WK-035B 4-8 Albrecht Ave and 3-7b Skipper Ave; WK-035C 10-18 Albrecht Ave and 9-13 Skipper Ave; WK-035F 15-25 Skipper Ave and 21 Whitmore Rd. The revenue share and late-2027 handover need checking against a rental model. Homes must meet the Kāinga Ora Design Guidelines. Build to rent and affordable options encouraged, no minimum. Enquiries: landsales.udd@kaingaora.govt.nz.",
+   "listings": [
+    {
+     "t": "Kāinga Ora land sales",
+     "u": "https://uddlandsales.co.nz/land-for-sale/waikowhai-stage-4-and-4b/"
+    }
+   ],
+   "lat": -36.92559,
+   "lng": 174.74318,
+   "pinNote": "Pin is on 4 Albrecht Avenue (WK-035B)",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-waikowhai-wk20",
+   "name": "30-32 Glass Road, Mount Roskill (Kāinga Ora WK-20)",
+   "avail": "sale",
+   "availNote": "Listed for sale, immediate handover. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (Crown housing agency), selling through its land sales team",
+   "lastSale": "Kāinga Ora superlot; no open-market sale found",
+   "area": 1706,
+   "zoning": "Residential: Mixed Housing Suburban",
+   "ask": "By enquiry",
+   "priceNote": "No price published",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Suburban"
+     ],
+     "loc": [
+      "ask",
+      "Bus stop (Gerbic Place) about 40 m, GP about 550 m; no supermarket found within about 1.3 km"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Suburban"
+     ],
+     "loc": [
+      "ask",
+      "Bus stop (Gerbic Place) about 40 m, GP about 550 m; no supermarket found within about 1.3 km"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    }
+   },
+   "notes": "Marketed for 7-8 three-bedroom terraces, duplexes or townhouses. Homes must meet the Kāinga Ora Design Guidelines. Build to rent and affordable options encouraged, no minimum. Enquiries: landsales.udd@kaingaora.govt.nz.",
+   "listings": [
+    {
+     "t": "Kāinga Ora land sales",
+     "u": "https://uddlandsales.co.nz/land-for-sale/waikowhai-wk-20/"
+    }
+   ],
+   "lat": -36.92536,
+   "lng": 174.7395,
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-dominion-1213",
+   "name": "1213 Dominion Road, Mount Roskill (Kāinga Ora WK-045)",
+   "avail": "sale",
+   "availNote": "Listed for sale by Kāinga Ora. The privately owned corner site next door, 1215 Dominion Road (1,275 m²), is also for sale. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (Crown housing agency), selling through its land sales team",
+   "lastSale": "Kāinga Ora site; no open-market sale found",
+   "area": 905,
+   "zoning": "Business: Neighbourhood Centre (mixed use)",
+   "ask": "By enquiry; 1215 Dominion Road asks over $2.5m plus GST",
+   "priceNote": "No price published for 1213",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Neighbourhood Centre: mixed use, apartments above shops"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop on Dominion Road about 20 m, GP about 130 m. In a transit-oriented area"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Neighbourhood Centre: mixed use, apartments above shops"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop on Dominion Road about 20 m, GP about 130 m. In a transit-oriented area"
+     ],
+     "ground": [
+      "pass",
+      "No flood mapping on the site"
+     ]
+    }
+   },
+   "notes": "Too small alone (905 m²; council parcel 1,419 m²). With 1215 Dominion Road the combined site is about 2,180 m², which would pass. Homes must meet the Kāinga Ora Design Guidelines. Build to rent and affordable options encouraged, no minimum. Enquiries: landsales.udd@kaingaora.govt.nz.",
+   "listings": [
+    {
+     "t": "Kāinga Ora land sales",
+     "u": "https://uddlandsales.co.nz/land-for-sale/waikowhai-wk-045/"
+    },
+    {
+     "t": "1215 Dominion Road (realestate.co.nz)",
+     "u": "https://www.realestate.co.nz/42906283/commercial/sale/1215-dominion-road-mount-roskill"
+    }
+   ],
+   "lat": -36.91995,
+   "lng": 174.73651,
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-oranga",
+   "name": "Oranga, Onehunga (Kāinga Ora superlots OR-034, OR-35 and OR-069)",
+   "avail": "sale",
+   "availNote": "OR-034, OR-35 and OR-069 shown as available; the other Stage 4 and 5 lots are under contract. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (Crown housing agency), selling through its land sales team",
+   "lastSale": "Kāinga Ora superlots; no open-market sale found",
+   "area": 6246,
+   "sizeNote": "OR-034 5,968 m² (Mixed Housing Urban, about 42 homes); OR-35 2,020 m² (Mixed Housing Urban, about 21 homes); OR-069 6,246 m² (Mixed Housing Suburban, 20-40 homes)",
+   "zoning": "Residential: Mixed Housing Urban (OR-034, OR-35); Mixed Housing Suburban (OR-069)",
+   "ask": "By enquiry",
+   "priceNote": "No price published",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban or Suburban"
+     ],
+     "loc": [
+      "ask",
+      "Pin is the suburb centre: bus about 190 m, Penrose station about 1.2 km, GP about 770 m. Check each lot"
+     ],
+     "ground": [
+      "ask",
+      "Not checked; no street addresses published"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban or Suburban"
+     ],
+     "loc": [
+      "ask",
+      "Pin is the suburb centre: bus about 190 m, Penrose station about 1.2 km, GP about 770 m. Check each lot"
+     ],
+     "ground": [
+      "ask",
+      "Not checked; no street addresses published"
+     ]
+    }
+   },
+   "notes": "Kāinga Ora's Oranga large-scale project. Street addresses are in the information memorandum. Homes must meet the Kāinga Ora Design Guidelines. Build to rent and affordable options encouraged, no minimum. Enquiries: landsales.udd@kaingaora.govt.nz.",
+   "listings": [
+    {
+     "t": "Oranga Stage 4 and 5",
+     "u": "https://uddlandsales.co.nz/land-for-sale/oranga-2/"
+    },
+    {
+     "t": "Oranga OR-069",
+     "u": "https://uddlandsales.co.nz/land-for-sale/oranga-or069/"
+    }
+   ],
+   "lat": -36.90809,
+   "lng": 174.80277,
+   "pinNote": "Pin is approximate (Oranga Avenue)",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-aorere",
+   "name": "Aorere, Māngere (Kāinga Ora superlots AO-006, AO-008, AO-010 and smaller lots)",
+   "avail": "sale",
+   "availNote": "Three large and eight small superlots listed for sale, immediate handover. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (Crown housing agency), selling through its land sales team",
+   "lastSale": "Kāinga Ora superlots; no open-market sale found",
+   "area": 7759,
+   "sizeNote": "Large lots: AO-006 3,671 m², AO-008 4,106 m², AO-010 7,759 m². Small lots 702-2,277 m²",
+   "zoning": "Residential: Mixed Housing Urban (large lots); small lots Urban or Suburban",
+   "ask": "Minimum $915 per m²",
+   "priceNote": "Minimum $915 per m²",
+   "tests": {
+    "h": {
+     "zone": [
+      "fail",
+      "Sale terms require a range of homes including three-bedroom ones (at least 60% on the small lots), which does not fit a seniors scheme"
+     ],
+     "loc": [
+      "ask",
+      "Pin is the suburb centre: bus about 260 m, Middlemore station about 1.8 km, supermarket about 1.3 km"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "ask",
+      "Pin is the suburb centre; check each lot"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    }
+   },
+   "notes": "Kāinga Ora's Māngere project. Large-lot typologies: terraces, duplexes, stand-alone, walk-ups (AO-008). Homes must meet the Kāinga Ora Design Guidelines. Build to rent and affordable options encouraged, no minimum. Enquiries: landsales.udd@kaingaora.govt.nz.",
+   "listings": [
+    {
+     "t": "Aorere large superlots",
+     "u": "https://uddlandsales.co.nz/land-for-sale/mangere-aorere-large-superlots/"
+    },
+    {
+     "t": "Aorere small superlots",
+     "u": "https://uddlandsales.co.nz/land-for-sale/mangere-aorere-smaller-lots/"
+    }
+   ],
+   "lat": -36.97669,
+   "lng": 174.82793,
+   "pinNote": "Pin is approximate (Aorere Park)",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-harrier-point",
+   "name": "Harrier Point Southern Block, Hobsonville Point (Superlot 2)",
+   "avail": "sale",
+   "availNote": "Listed as on the market; handover was due March 2026. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (Hobsonville Point), through its land sales team",
+   "lastSale": "No open-market sale found",
+   "area": 7699,
+   "zoning": "Residential: Terrace Housing and Apartment Building",
+   "ask": "By enquiry",
+   "priceNote": "No price published",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "ask",
+      "Pin is approximate: Hobsonville Point ferry and bus terminal about 130 m, medical centre about 1 km, no supermarket found nearby"
+     ],
+     "ground": [
+      "ask",
+      "Not checked; coastal"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "ask",
+      "Pin is approximate: Hobsonville Point ferry and bus terminal about 130 m, medical centre about 1 km, no supermarket found nearby"
+     ],
+     "ground": [
+      "ask",
+      "Not checked; coastal"
+     ]
+    }
+   },
+   "notes": "Up to about 50 homes. Homes must meet the Hobsonville Point Design Guidelines.",
+   "listings": [
+    {
+     "t": "Kāinga Ora land sales",
+     "u": "https://uddlandsales.co.nz/land-for-sale/hobsonville-point-harrier-point-superlot-2/"
+    }
+   ],
+   "lat": -36.79012,
+   "lng": 174.67219,
+   "pinNote": "Pin is approximate (Harrier Point)",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-totara-18",
+   "name": "18 Totara Avenue, New Lynn (Oag's Building site)",
+   "avail": "unsure",
+   "availNote": "Kāinga Ora relisted it in June 2026. The council's neighbouring 41 McCrae Way was offered with it, but no longer appears on the council's list. No sale result found. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (bought from Auckland Council for $2m in 2021)",
+   "lastSale": "2021, about $2m (from Auckland Council)",
+   "area": 2082,
+   "zoning": "Business: Metropolitan Centre (up to 72.5 m)",
+   "ask": "Deadline private treaty; no price published",
+   "priceNote": "Bought for about $2m in 2021",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre: apartments allowed"
+     ],
+     "loc": [
+      "pass",
+      "New Lynn train station and bus interchange about 170 m; LynnMall one block away"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped close by. The heritage façade of the Oag's Building must be kept"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre: apartments allowed"
+     ],
+     "loc": [
+      "pass",
+      "New Lynn train station and bus interchange about 170 m; LynnMall one block away"
+     ],
+     "ground": [
+      "ask",
+      "Three overland flow paths mapped close by. The heritage façade of the Oag's Building must be kept"
+     ]
+    }
+   },
+   "notes": "The heritage-listed Oag's Building façade must be kept and built into any development; the council has said it will help with the cost of restoring it. Agent: Bayleys.",
+   "links": [
+    {
+     "t": "OneRoof, 9 Jun 2026",
+     "u": "https://www.oneroof.co.nz/news/kainga-ora-offloading-2m-new-lynn-site-after-ditching-plans-to-build-80-state-homes-49631"
+    }
+   ],
+   "listings": [
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/commercial/auckland/waitakere/18-totara-avenue-and-41-mccrae-way-new-lynn-16910140"
+    }
+   ],
+   "lat": -36.90939,
+   "lng": 174.68219,
+   "pinNote": "Pin is approximate (Totara Avenue)",
+   "checked": "2026-12-15"
+  },
+  {
+   "id": "ko-albany-80",
+   "name": "80 Don McKinnon Drive, Albany",
+   "avail": "unsure",
+   "availNote": "Kāinga Ora offered it by deadline sale closing 25 Jun 2026. No sale result found. Checked 15 Dec 2026.",
+   "owner": "Kāinga Ora (bought 2019 for $19.255m)",
+   "lastSale": "2019, $19,255,000",
+   "area": 15969,
+   "zoning": "Business: Metropolitan Centre (Albany Centre Sub-precinct A)",
+   "ask": "Deadline private treaty; no price published",
+   "priceNote": "Bought for $19.255m in 2019",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre: high-density residential allowed"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop (Civic Crescent) about 140 m, New World about 260 m, GP about 580 m. Albany bus station nearby"
+     ],
+     "ground": [
+      "ask",
+      "Four overland flow paths mapped on or near the site; elevated"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre: high-density residential allowed"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop (Civic Crescent) about 140 m, New World about 260 m, GP about 580 m. Albany bus station nearby"
+     ],
+     "ground": [
+      "ask",
+      "Four overland flow paths mapped on or near the site; elevated"
+     ]
+    }
+   },
+   "notes": "Large site; a seniors village would likely be one part of a bigger scheme. Agent: Bayleys.",
+   "links": [
+    {
+     "t": "Kāinga Ora, 22 May 2026",
+     "u": "https://kaingaora.govt.nz/en_NZ/news/kainga-ora-to-sell-albany-site-opening-door-for-new-development/"
+    }
+   ],
+   "listings": [
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/1780978"
+    }
+   ],
+   "lat": -36.72738,
+   "lng": 174.71327,
+   "checked": "2026-12-15"
   }
  ]
 }
