@@ -10,6 +10,7 @@ import { newPhoto, uploadPhotos, uploadFiles, flushOutbox, pendingUrl, markup, i
 import { buildPcReport, PC_SECTIONS, PC_NOTE, buildUnitSheets, buildRegisterXlsx, buildPdf, buildXlsx, buildCsv, buildZip, buildEvidenceXlsx, evidenceRefs, locText, pinLabel, setProjectCtx } from './exports.js';
 import * as Admin from './admin.js';
 import * as FM from './fm.js';
+import * as SF from './sitefind.js';
 import * as Sub from './submit.js';
 import { initDrop } from './dnd.js';
 import { COMMENT_SKILL } from './skills.js';
@@ -217,12 +218,13 @@ export async function openProject(pid, quiet) {
 // A link that opens one item: the project and the item, so it works for someone whose last project was a different one.
 export const itemLink = d => location.origin + location.pathname + '#p=' + encodeURIComponent(S.project.id) + '&id=' + encodeURIComponent(d.id);
 // The link is kept through sign-in (Google sign-in can come back without it)
-const LINK0 = (() => { try { const h = String(location.hash || ''); if (/(^|[#&])(id|sub|unit|p)=/.test(h)) sessionStorage.setItem('rd-link', h); return h || sessionStorage.getItem('rd-link') || ''; } catch (e) { return location.hash || ''; } })();
+const LINK0 = (() => { try { const h = String(location.hash || ''); if (/(^|[#&])(id|sub|unit|p|site)=/.test(h)) sessionStorage.setItem('rd-link', h); return h || sessionStorage.getItem('rd-link') || ''; } catch (e) { return location.hash || ''; } })();
 const linkProject = () => { try { return new URLSearchParams(String(LINK0).replace(/^#/, '')).get('p') || ''; } catch (e) { return ''; } };
 // Links from the summary email: #sub=TGW shows that subcontractor's open items, #unit=27 that unit's, #id=MC-012 opens the item.
 function applyDeepLink() {
   const h = new URLSearchParams(String(location.hash || LINK0 || '').replace(/^#/, '')); try { sessionStorage.removeItem('rd-link'); } catch (e) {} if (![...h.keys()].length) return;
   const sub = h.get('sub'), unit = h.get('unit'), id = h.get('id'); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (h.get('site')) { const sid = h.get('site'); setTimeout(() => { FM.setModule('sites'); if (FM.currentModule() === 'sites') SF.focusSite(sid); else toast('That link is to the Site finder, which this project or your access does not include.', 8000); }, 1500); return; }
   if (h.has('tryit')) { setTimeout(() => { if (S.project && !S.testMode) Try.start(); }, 1500); return; }
   if (h.get('p') && S.project && h.get('p') !== S.project.id) return;
   const go = (k = 0) => { if (id) { const d = S.defects.find(q => q.id === id); if (d) { setTab('list'); openEditor(d); } else if (k < 8) setTimeout(() => go(k + 1), 1500); else toast(`${id} could not be found. It may have been deleted, or you may not have access to it.`, 8000); return; }
