@@ -25,6 +25,7 @@ const seed = async () => env.withSecurityRulesDisabled(async ctx => {
   await setDoc(doc(db, `projects/${P}/defects/MM-2`), { source: 'MM', status: 'Ready for review', desc: 'Lintel', history: [] });
   await setDoc(doc(db, `projects/${P}/log/l1`), { email: 'x' });
   await setDoc(doc(db, `projects/${P}/contract/t1`), { kind: 'time', ref: 'NOD #4', assessment: 'Notice out of time' });
+  await setDoc(doc(db, `projects/${P}/sites/s1`), { name: '3 Kings Road', dec: {} });
   await setDoc(doc(db, 'library/typicals'), { items: [{ t: 'A' }, { t: 'B' }] });
   await setDoc(doc(db, 'projects', 'p2'), { name: 'Other', memberUids: ['oth'], members: { oth: 'admin' } });
   const st = ctx.storage();
@@ -76,6 +77,11 @@ U.rpnv = env.authenticatedContext('rpnv', { email: 'new@reseroproperty.co.nz', e
 await t('Resero Property staff read the time clock list', () => ok(getDoc(D('rp2', 'settings/timeclock'))));
 await t('a system administrator reads the time clock list', () => ok(getDoc(D('sup0', 'settings/timeclock'))));
 await t('a project admin from another organisation cannot read the time clock list', () => no(getDoc(D('adm', 'settings/timeclock'))));
+await t('an editor reads and screens a site', async () => { await ok(getDoc(D('ed', pp('sites/s1')))); await ok(updateDoc(D('ed', pp('sites/s1')), { dec: { h: { v: 'no' } } })); });
+await t('a contractor cannot read the site finder', () => no(getDoc(D('con', pp('sites/s1')))));
+await t('a contractor cannot list the site finder', () => no(getDocs(collection(db('con'), pp('sites')))));
+await t('a viewer and the client cannot read the site finder', async () => { await no(getDoc(D('cli', pp('sites/s1')))); await no(getDoc(D('fm', pp('sites/s1')))); });
+await t('a contractor cannot write to the site finder', () => no(updateDoc(D('con', pp('sites/s1')), { name: 'x' })));
 await t('a contractor cannot read the time clock list', () => no(getDoc(D('con', 'settings/timeclock'))));
 await t('a stranger with a sign-in cannot read the time clock list', () => no(getDoc(D('rnd', 'settings/timeclock'))));
 await t('a Resero Property address that is not confirmed cannot read the time clock list', () => no(getDoc(D('rpnv', 'settings/timeclock'))));

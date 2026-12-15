@@ -36,6 +36,7 @@ export function projectSettings(p) {
     <label class="f">Engineer to the Contract<input id="psEng" value="${esc(p.engineer || '')}"></label>
     <label class="f">Building consent<input id="psBc" value="${esc(p.consent || '')}"></label>
     <label class="f">Units (e.g. 1-42, or G01, G02)<input id="psUnits" value="${esc(p.units || '')}"></label>
+    <label class="f full chk"><span><input type="checkbox" id="psSF" ${p.siteFinder === true || (p.siteFinder == null && /new development/i.test(p.name || '')) ? 'checked' : ''}> Site finder: screen council and other sites for new developments (admins and editors only)</span></label>
     <label class="f">Defect ID prefix<input id="psPre" value="${esc(p.idPrefix || 'D')}" maxlength="4"></label>
   </div>
   <h3 class="sec">Lists (one per line)</h3>
@@ -73,7 +74,7 @@ export function projectSettings(p) {
   $('psX').onclick = closeModal;
   $('psOk').onclick = async () => {
     const name = $('psName').value.trim(); if (!name) return toast('Enter the project name');
-    const data = { name, address: $('psAddr').value.trim(), client: $('psClient').value.trim(), clientLogo: logo, contractorLogo: clogo, description: $('psDesc').value.trim(), contract: $('psContract').value.trim(), deedForm: $('psDeed').value.trim(), deedNotes: $('psDeedN').value.trim(), guaranteeTypes: $('psGT').value.trim(), contractor: $('psCon').value.trim(), engineer: $('psEng').value.trim(), consent: $('psBc').value.trim(), units: $('psUnits').value.trim(), idPrefix: ($('psPre').value.trim() || 'D').toUpperCase().replace(/[^A-Z]/g, '') || 'D',
+    const data = { name, address: $('psAddr').value.trim(), client: $('psClient').value.trim(), clientLogo: logo, contractorLogo: clogo, description: $('psDesc').value.trim(), contract: $('psContract').value.trim(), deedForm: $('psDeed').value.trim(), deedNotes: $('psDeedN').value.trim(), guaranteeTypes: $('psGT').value.trim(), contractor: $('psCon').value.trim(), engineer: $('psEng').value.trim(), consent: $('psBc').value.trim(), units: $('psUnits').value.trim(), siteFinder: $('psSF').checked, idPrefix: ($('psPre').value.trim() || 'D').toUpperCase().replace(/[^A-Z]/g, '') || 'D',
       responsible: fromLines($('psResp').value), sources: fromLines($('psSrc').value), selfCloseSources: fromLines($('psSelf').value), jobNo: $('psJob').value.trim(), registerAccess: $('psAcc').value.trim(), subcontractors: fromLines($('psSubs').value), severities: fromLines($('psSev').value), sevLabel: ($('psSevL').value.trim() || 'Severity') === 'Severity' ? '' : $('psSevL').value.trim(), sevDefault: $('psSevD').value.trim(), sevMajor: fromLines($('psSevM').value), types: fromLines($('psTyp').value), trades: fromLines($('psTr').value), rooms: fromLines($('psRooms').value), aiContext: $('psAi').value.trim(), pdfTitle: $('psPt').value.trim(), pdfSub: $('psPs').value.trim(), pdfIntro: $('psPi').value.trim() };
     data.typicals = $('psTyp').value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(c => c[0]).map(c => ({ t: c[0], d: c[1] || '', a: c[2] || '', tr: c[3] || '', ty: c[4] || '', s: c[5] || '', el: c[6] || '', r: c[7] || '' }));
     if ($('psArch')) data.archived = $('psArch').checked;

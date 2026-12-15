@@ -225,6 +225,11 @@ service cloud.firestore {
       match /contract/{id} {
         allow read, write: if isAdmin(pid);
       }
+      // Site finder (new-development projects): sites screened for clients. Admins and editors only, because one list
+      // holds views on more than one client.
+      match /sites/{id} {
+        allow read, write: if canEdit(pid);
+      }
       match /guide/{id} {                       // Home User Guide pages
         allow read: if isMember(pid) && may(pid, ['guide']);
         allow write: if canEdit(pid) && may(pid, ['guide']);

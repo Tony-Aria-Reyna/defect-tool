@@ -1,0 +1,833 @@
+{
+ "scan": "2026-12-15",
+ "source": "Auckland Council site watch",
+ "sites": [
+  {
+   "name": "3 Kings Road, Panmure",
+   "avail": "unsure",
+   "availNote": "Offers closed 28 Oct 2026. No sale reported, and the council still lists it.",
+   "owner": "Listed for sale by the council",
+   "lastSale": "None found; split off from 1-3 Kings Road",
+   "area": 2854,
+   "zoning": "Residential: Mixed Housing Urban. The council proposes a change to Terrace Housing and Apartment Building (Plan Change 120)",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop about 190 m, GP 230 m, pharmacy 110 m, small grocer 290 m. Train station about 860 m"
+     ],
+     "ground": [
+      "pass",
+      "Flat, per the listing. No flood mapping on the site"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Mixed Housing Urban"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "pass",
+      "Flat, per the listing. No flood mapping on the site"
+     ]
+    }
+   },
+   "notes": "Consented for 18 terraces or 30 three-storey walk-up apartments; walk-ups would need redesign for older residents. A petition against the sale had more than 500 signatures in November 2026. The listing says the interchange is about 100 m away, which does not match the map. Agent: Colliers.",
+   "links": [
+    {
+     "t": "Times, 25 Nov 2026",
+     "u": "https://www.times.co.nz/homepage-top-section/car-park-sale-concerns-east-auckland-commuters/"
+    }
+   ],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/3-kings-road-2026/"
+    },
+    {
+     "t": "Colliers",
+     "u": "https://www.colliers.co.nz/en-nz/properties/2854m%C2%B2-freehold-site-consented-development/nzl-3-kings-road-panmure-auckland-city-auckland/nzl67042372"
+    }
+   ],
+   "ask": "Offers invited, no price published",
+   "cv": 3175000,
+   "id": "kings-3",
+   "lat": -36.90177,
+   "lng": 174.85798
+  },
+  {
+   "name": "33 Manukau Station Road, Manukau",
+   "avail": "sale",
+   "availNote": "Offers for the four Manukau sites closed 4 Nov 2025. Still advertised by Bayleys at a price by negotiation.",
+   "owner": "Listed for sale by the council",
+   "lastSale": "None found",
+   "area": 5569,
+   "zoning": "Business: Metropolitan Centre",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre"
+     ],
+     "loc": [
+      "pass",
+      "Train about 160 m, buses 60 m, city centre shops. Medical centres still to confirm"
+     ],
+     "ground": [
+      "ask",
+      "No flood plain or overland flow path mapped on the site; slope not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "ask",
+      "No flood plain or overland flow path mapped on the site; slope not checked"
+     ]
+    }
+   },
+   "notes": "In use as a car park. 2024 rating valuation $14 million. The council sets design outcomes for the site.",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/33-manukau-station-road-manukau/"
+    },
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/commercial/auckland/manukau/10-putney-way-9-osterley-way-33-and-50-manukau-station-road-manukau-city-1699950"
+    },
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/manukau/10-putney-way-9-osterley-way-33-and-50-manukau-station-road/Nj7vx"
+    }
+   ],
+   "ask": "By negotiation",
+   "cv": 14000000,
+   "id": "manukau-33",
+   "lat": -36.99394,
+   "lng": 174.87916
+  },
+  {
+   "name": "10 Putney Way, Manukau",
+   "avail": "sale",
+   "availNote": "Offers for the four Manukau sites closed 4 Nov 2025. Still advertised by Bayleys at a price by negotiation.",
+   "owner": "Listed for sale by the council",
+   "lastSale": "None found",
+   "area": 1430,
+   "zoning": "Business: Metropolitan Centre",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre"
+     ],
+     "loc": [
+      "pass",
+      "Train about 210 m, buses 60 m, city centre shops. Medical centres still to confirm"
+     ],
+     "ground": [
+      "ask",
+      "An overland flow path crosses the site; slope not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "ask",
+      "An overland flow path crosses the site; slope not checked"
+     ]
+    }
+   },
+   "notes": "Corner site. Just under the 1,500 m² starting minimum for Haumaru, but the zoning allows height.",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/10-putney-way-manukau/"
+    },
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/commercial/auckland/manukau/10-putney-way-9-osterley-way-33-and-50-manukau-station-road-manukau-city-1699950"
+    },
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/manukau/10-putney-way-9-osterley-way-33-and-50-manukau-station-road/Nj7vx"
+    }
+   ],
+   "ask": "By negotiation",
+   "priceNote": "Council valuation not found online",
+   "id": "putney-10",
+   "lat": -36.99313,
+   "lng": 174.87955
+  },
+  {
+   "name": "50 Manukau Station Road, Manukau",
+   "avail": "sale",
+   "availNote": "Offers for the four Manukau sites closed 4 Nov 2025. Still advertised by Bayleys at a price by negotiation.",
+   "owner": "Offered for sale with the council's other Manukau sites",
+   "lastSale": "None found",
+   "area": 9713,
+   "zoning": "Business: Metropolitan Centre",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre"
+     ],
+     "loc": [
+      "pass",
+      "Train about 170 m, buses 160 m, city centre shops. Medical centres still to confirm"
+     ],
+     "ground": [
+      "ask",
+      "Part of the site is in a flood plain, with overland flow paths across it"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "ask",
+      "Part of the site is in a flood plain, with overland flow paths across it"
+     ]
+    }
+   },
+   "notes": "Largest of the four Manukau sites. The agent also offers it as separate lots. Get flood advice before going further.",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/commercial/auckland/manukau/10-putney-way-9-osterley-way-33-and-50-manukau-station-road-manukau-city-1699950"
+    },
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/manukau/10-putney-way-9-osterley-way-33-and-50-manukau-station-road/Nj7vx"
+    }
+   ],
+   "ask": "By negotiation",
+   "cv": 11200000,
+   "id": "manukau-50",
+   "lat": -36.99508,
+   "lng": 174.87863
+  },
+  {
+   "name": "9 Osterley Way, Manukau",
+   "avail": "sale",
+   "availNote": "Offers for the four Manukau sites closed 4 Nov 2025. Still advertised by Bayleys at a price by negotiation.",
+   "owner": "Offered for sale with the council's other Manukau sites",
+   "lastSale": "Jun 2000, $3,937,500",
+   "zoning": "Business: Metropolitan Centre",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre"
+     ],
+     "loc": [
+      "pass",
+      "Opposite Westfield Manukau. Train about 360 m, buses 120 m. Medical centres still to confirm"
+     ],
+     "ground": [
+      "ask",
+      "No flood plain or overland flow path mapped on the site; slope not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Metropolitan Centre"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "ask",
+      "No flood plain or overland flow path mapped on the site; slope not checked"
+     ]
+    }
+   },
+   "notes": "One of the four Manukau sites. It has existing buildings.",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/commercial/auckland/manukau/10-putney-way-9-osterley-way-33-and-50-manukau-station-road-manukau-city-1699950"
+    },
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/manukau/10-putney-way-9-osterley-way-33-and-50-manukau-station-road/Nj7vx"
+    }
+   ],
+   "ask": "By negotiation",
+   "cv": 7650000,
+   "area": 1753,
+   "id": "osterley-9",
+   "lat": -36.99099,
+   "lng": 174.87921
+  },
+  {
+   "name": "751 Whitford-Maraetai Road, Whitford",
+   "avail": "sale",
+   "availNote": "Auction was 10 Nov 2026. Bayleys now lists it for sale by negotiation.",
+   "owner": "Listed for sale by the council",
+   "lastSale": "16 May 2007, $700,000",
+   "area": 5102,
+   "zoning": "Rural: Countryside Living",
+   "tests": {
+    "h": {
+     "zone": [
+      "fail",
+      "Rural zoning"
+     ],
+     "loc": [
+      "fail",
+      "Rural. Nearest bus stop about 630 m, with no shops or health services close by"
+     ],
+     "ground": [
+      "pass",
+      "Level site, per the listing. An overland flow path crosses the property"
+     ]
+    },
+    "o": {
+     "zone": [
+      "fail",
+      "Rural zoning"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "pass",
+      "Level site, per the listing. An overland flow path crosses the property"
+     ]
+    }
+   },
+   "notes": "Existing house is in poor condition and sold as is.",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/751-whitford-maraetai-road/"
+    },
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/lifestyle/auckland/manukau/751-whitford-maraetai-road-whitford-17810586"
+    },
+    {
+     "t": "OneRoof",
+     "u": "https://www.oneroof.co.nz/property/auckland/whitford/751-whitford-maraetai-road/Yw6AI"
+    }
+   ],
+   "ask": "By negotiation",
+   "cv": 1700000,
+   "id": "whitford-751",
+   "lat": -36.90107,
+   "lng": 175.0114
+  },
+  {
+   "name": "32 Church Crescent, Panmure",
+   "avail": "coming",
+   "availNote": "Recommended for disposal in June 2025. No listing found.",
+   "owner": "Council, as at the June 2025 agenda",
+   "lastSale": "18 Apr 2013, $820,000",
+   "area": 970,
+   "zoning": "Residential: Terrace Housing and Apartment Building",
+   "tests": {
+    "h": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "Bus stop about 110 m, GP about 510 m, small grocer 520 m. Train station about 960 m"
+     ],
+     "ground": [
+      "ask",
+      "No flood plain or overland flow path mapped on the site; slope not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Terrace Housing and Apartment Building"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "ask",
+      "No flood plain or overland flow path mapped on the site; slope not checked"
+     ]
+    }
+   },
+   "notes": "1,265 m² now, about 970 m² once road land is taken. The former owner may have to be offered it first. 2025 agenda valuation $2.05 million.",
+   "links": [
+    {
+     "t": "Governing Body agenda, June 2025",
+     "u": "https://hdp-au-prod-app-ak-haveyoursay-files.s3.ap-southeast-2.amazonaws.com/6717/5244/8024/20250626_GB_AGN_11287.pdf"
+    },
+    {
+     "t": "Sale record",
+     "u": "https://www.propertyvalue.co.nz/auckland/auckland/panmure-1072/200187?page=21"
+    }
+   ],
+   "checked": "2026-12-15",
+   "ask": "Not on the market",
+   "cv": 2050000,
+   "id": "church-32",
+   "lat": -36.90494,
+   "lng": 174.85571
+  },
+  {
+   "name": "45 (part) Oraha Road, Huapai",
+   "avail": "coming",
+   "availNote": "Council notice of proposed disposal. Feedback closes 5pm, 22 Jan 2027.",
+   "owner": "Council, per the public notice",
+   "lastSale": "$580,000, date not published",
+   "sizeNote": "Whole property is about 4,190 m²; the part for disposal is not confirmed",
+   "tests": {
+    "h": {
+     "zone": [
+      "fail",
+      "Being changed to Single House, and that already has legal effect"
+     ],
+     "loc": [
+      "ask",
+      "Bus stop about 330 m at Huapai shops. GP and walking route not checked"
+     ],
+     "ground": [
+      "ask",
+      "Flood plain, flood prone area and an overland flow path all touch the property"
+     ]
+    },
+    "o": {
+     "zone": [
+      "pass",
+      "Residential, but limited to Single House by the plan change"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "ask",
+      "Flood plain, flood prone area and an overland flow path all touch the property"
+     ]
+    }
+   },
+   "notes": "The plan change to Single House has applied since 3 Nov 2025, so fewer homes are likely. Land next door is public open space. A 2017 council report proposed transferring part of this property to Watercare, so check it is open to other buyers.",
+   "links": [
+    {
+     "t": "Council public notices",
+     "u": "https://www.aucklandcouncil.govt.nz/en/have-your-say/public-notices.html"
+    }
+   ],
+   "checked": "2026-12-15",
+   "ask": "Not on the market",
+   "priceNote": "Council valuation not found online",
+   "zoning": "Residential: Mixed Housing Suburban, being changed to Single House (Plan Change 120)",
+   "id": "oraha-45",
+   "lat": -36.77038,
+   "lng": 174.54858
+  },
+  {
+   "name": "Land at Rukutai and Aotea Streets, Ōrākei",
+   "avail": "coming",
+   "availNote": "Confidential council item in June 2025. Outcome not published.",
+   "owner": "Council, as at the June 2025 agenda",
+   "lastSale": "None found",
+   "sizeNote": "Not published",
+   "zoning": "Reserve status to be lifted. Surrounding land is Residential: Mixed Housing Suburban",
+   "tests": {
+    "h": {
+     "zone": [
+      "ask",
+      "Land around it is Mixed Housing Suburban. The exact parcel is not published"
+     ],
+     "loc": [
+      "ask",
+      "Bus stop about 140 m from Rukutai Street. Shops and GP not checked"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "ask",
+      "Land around it is Mixed Housing Suburban. The exact parcel is not published"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    }
+   },
+   "notes": "Item C2, Governing Body, 26 June 2025: lift reserve status, then dispose of the land.",
+   "links": [
+    {
+     "t": "Governing Body agenda, June 2025",
+     "u": "https://hdp-au-prod-app-ak-haveyoursay-files.s3.ap-southeast-2.amazonaws.com/6717/5244/8024/20250626_GB_AGN_11287.pdf"
+    }
+   ],
+   "checked": "2026-12-15",
+   "ask": "Not on the market",
+   "priceNote": "Cannot be looked up until the council names the parcel",
+   "id": "rukutai",
+   "lat": -36.85195,
+   "lng": 174.82591,
+   "pinNote": "Pin is approximate"
+  },
+  {
+   "name": "Council sites in eight suburbs",
+   "avail": "coming",
+   "availNote": "Council announced these in March 2026. Addresses not published.",
+   "owner": "Council, per the announcement",
+   "lastSale": "Not applicable",
+   "sizeNote": "Not published",
+   "tests": {
+    "h": {
+     "zone": [
+      "ask",
+      "Cannot be looked up without addresses"
+     ],
+     "loc": [
+      "ask",
+      "Addresses not published"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    },
+    "o": {
+     "zone": [
+      "ask",
+      "Cannot be looked up without addresses"
+     ],
+     "loc": [
+      "pass",
+      "In the Auckland region"
+     ],
+     "ground": [
+      "ask",
+      "Not checked"
+     ]
+    }
+   },
+   "notes": "Mt Eden, Old Papatoetoe, Flat Bush, Howick, Hobsonville, New Lynn, St Johns and Glen Eden. Ask the council's Urban Development Office for its forward sale programme.",
+   "links": [
+    {
+     "t": "OurAuckland",
+     "u": "https://ourauckland.aucklandcouncil.govt.nz/news/2026/03/auckland-s-next-steps/"
+    }
+   ],
+   "checked": "2026-12-15",
+   "ask": "Not on the market",
+   "priceNote": "Cannot be looked up without addresses",
+   "zoning": "Cannot be looked up until the council publishes addresses",
+   "id": "suburbs-8"
+  },
+  {
+   "name": "207 Main Highway, Ellerslie",
+   "avail": "sold",
+   "availNote": "Agent's page shows it sold in December 2026.",
+   "owner": "Sold by the council",
+   "lastSale": "Dec 2026, price not published",
+   "area": 862,
+   "zoning": "Residential: Mixed Housing Suburban",
+   "tests": {},
+   "notes": "",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/207-main-highway-ellerslie/"
+    },
+    {
+     "t": "Barfoot & Thompson",
+     "u": "https://www.barfoot.co.nz/property/residential/auckland-city/ellerslie/section/940988"
+    }
+   ],
+   "id": "main-207",
+   "lat": -36.90002,
+   "lng": 174.81588
+  },
+  {
+   "name": "24 St Marys Road, St Marys Bay",
+   "avail": "sold",
+   "availNote": "Sold after the July 2026 tender. The council page is not marked sold.",
+   "owner": "Sold by the council",
+   "lastSale": "17 Jul 2026, $1,680,270",
+   "area": 304,
+   "zoning": "Residential: Single House",
+   "tests": {},
+   "notes": "",
+   "links": [
+    {
+     "t": "Sale record",
+     "u": "https://www.realestate.co.nz/property/22-vine-street-saint-marys-bay-auckland-city-auckland/8pjrcd0dd"
+    }
+   ],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/24-st-marys-road-2026/"
+    }
+   ],
+   "id": "stmarys-24",
+   "lat": -36.84655,
+   "lng": 174.7449
+  },
+  {
+   "name": "2 Forrest Hill Road, Forrest Hill",
+   "avail": "sold",
+   "availNote": "Marked sold by Bayleys. The council page is not marked sold.",
+   "owner": "Sold by the council",
+   "lastSale": "2026, price not confirmed",
+   "area": 650,
+   "zoning": "Residential: Mixed Housing Urban",
+   "tests": {},
+   "notes": "",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/2-forrest-hill-road-forrest-hill-2026/"
+    },
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/residential/auckland/north-shore/2-forrest-hill-road-forrest-hill-1341760"
+    }
+   ],
+   "cv": 1650000,
+   "id": "forrest-2",
+   "lat": -36.77979,
+   "lng": 174.74987
+  },
+  {
+   "name": "605 Buckland Road, Pukekohe",
+   "avail": "sold",
+   "availNote": "Appears in Bayleys' spring 2026 sales summary. The council page is not marked sold.",
+   "owner": "Sold by the council",
+   "lastSale": "2026, reported as $1,425,000; confirm on the title",
+   "area": 2977,
+   "zoning": "Future Urban",
+   "tests": {},
+   "notes": "The sales summary gives the road and the same 2,977 m² area, not the street number.",
+   "links": [
+    {
+     "t": "Bayleys sales summary",
+     "u": "https://cms-cdn.bayleys.co.nz/00000000-0000-0000-0000-000000000000/892b88e5-c9e0-4cef-a615-64701c456ee2/08531fbb-ba17-491b-bff8-762a4a24570e/Country-spring-2026-lifestyle-snapshots.pdf"
+    }
+   ],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/605-buckland-road-pukekohe-2026/"
+    }
+   ],
+   "id": "buckland-605",
+   "lat": -37.2303,
+   "lng": 174.92462
+  },
+  {
+   "name": "72B Karaka Road, Beachlands",
+   "avail": "contract",
+   "availNote": "Council listing says under contract.",
+   "owner": "Council until settlement",
+   "lastSale": "Not settled",
+   "tests": {},
+   "notes": "Worth watching in case the contract falls over.",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/72r-karaka-road-beachlands-2026/"
+    }
+   ],
+   "cv": 580000,
+   "area": 1011,
+   "zoning": "Residential: Single House",
+   "ask": "Was by negotiation",
+   "id": "karaka-72b",
+   "lat": -36.8874,
+   "lng": 174.99679
+  },
+  {
+   "name": "2/10 Waipuna Road, Mount Wellington",
+   "avail": "sold",
+   "availNote": "Council listing is marked sold.",
+   "owner": "Sold by the council",
+   "lastSale": "16 Sep 2026, $665,000",
+   "tests": {},
+   "notes": "",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/210-waipuna-road/"
+    }
+   ],
+   "cv": 680000,
+   "zoning": "Residential: Terrace Housing and Apartment Building",
+   "sizeNote": "Half share of 675 m²",
+   "id": "waipuna-2-10",
+   "lat": -36.90874,
+   "lng": 174.84024
+  },
+  {
+   "name": "1 & 2/42 Church Crescent, Panmure",
+   "avail": "sold",
+   "availNote": "Council listing is marked sold.",
+   "owner": "Sold by the council",
+   "lastSale": "Nov 2026, $1,059,900 for both units",
+   "tests": {},
+   "notes": "",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/church-crescent-panmure-2026/"
+    },
+    {
+     "t": "Barfoot & Thompson",
+     "u": "https://www.barfoot.co.nz/property/residential/auckland-city/panmure/unit/939495"
+    }
+   ],
+   "area": 630,
+   "zoning": "Residential: Terrace Housing and Apartment Building",
+   "id": "church-42",
+   "lat": -36.90567,
+   "lng": 174.85639
+  },
+  {
+   "name": "2 Popes Road, Takanini",
+   "avail": "sold",
+   "availNote": "Council listing is marked sold.",
+   "owner": "Sold by the council",
+   "lastSale": "2026, price not published",
+   "tests": {},
+   "notes": "",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/2-popes-road-takaanini2026/"
+    },
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/commercial/auckland/papakura/2-popes-road-takanini-1781365"
+    }
+   ],
+   "area": 62644,
+   "zoning": "Business: Light Industry",
+   "priceNote": "The $31,000,000 council valuation covers a larger 11.5 ha title",
+   "id": "popes-2",
+   "lat": -37.03147,
+   "lng": 174.92208
+  },
+  {
+   "name": "31R Killington Crescent, Māngere",
+   "avail": "sold",
+   "availNote": "Council listing is marked sold.",
+   "owner": "Sold by the council",
+   "lastSale": "14 Aug 2026, $122,013",
+   "tests": {},
+   "notes": "",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/31r-killington-crescent-mangere-2026/"
+    },
+    {
+     "t": "Bayleys",
+     "u": "https://www.bayleys.co.nz/listings/residential/auckland/manukau/31r-killington-crescent-mangere-1711156"
+    }
+   ],
+   "area": 328,
+   "cv": 106000,
+   "zoning": "Residential: Mixed Housing Urban",
+   "id": "killington-31r",
+   "lat": -36.96994,
+   "lng": 174.79224,
+   "pinNote": "Pin is approximate"
+  },
+  {
+   "name": "997 Paerata Road, Paerata",
+   "avail": "sold",
+   "availNote": "Council listing is marked sold.",
+   "owner": "Sold by the council",
+   "lastSale": "21 Jul 2026, $380,000",
+   "tests": {},
+   "notes": "",
+   "links": [],
+   "checked": "2026-12-15",
+   "listings": [
+    {
+     "t": "Council listing",
+     "u": "https://www.audo.co.nz/latest-properties/997-paerata-road-paerata-2026/"
+    }
+   ],
+   "area": 1012,
+   "zoning": "Residential: Single House",
+   "id": "paerata-997",
+   "lat": -37.16274,
+   "lng": 174.89333
+  }
+ ]
+}
