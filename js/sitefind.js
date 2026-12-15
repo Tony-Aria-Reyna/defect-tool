@@ -179,6 +179,7 @@ async function openMap(s) {
 /* ---------- share a site by email: a well-presented summary with every link, a map picture and a link back to this site ---------- */
 export const siteLink = s => location.origin + location.pathname + '#p=' + encodeURIComponent(S.project.id) + '&site=' + encodeURIComponent(s.id);
 // opened from a shared link (#p=…&site=…): show that site on its tab, open, and scroll to it
+export const hasSite = id => all().some(x => x.id === id);
 export function focusSite(id, k = 0) {
   const s = all().find(x => x.id === id);
   if (!s) { if (k < 8) return setTimeout(() => focusSite(id, k + 1), 1200); return toast('That site could not be found. It may have been removed, or you may not have access to the Site finder.', 8000); }
@@ -227,6 +228,7 @@ ${o.intro ? `<p style="font-size:14px;margin:0 0 16px">${esc(o.intro).replace(/\
 <tr><td style="padding:14px 20px;background:#f4f6f8;border:1px solid #e3e6ea;border-top:0">${pill(av[0], av[1])} <span style="font-size:14px">&nbsp;${esc(lead.charAt(0).toUpperCase() + lead.slice(1))}.</span>
 ${o.dec && d ? `<div style="margin-top:10px;font-size:14px"><b>Our view for ${esc(C[V.cl])}: ${esc(LB[d.v])}.</b> ${esc(why(d))}</div>` : ''}</td></tr></table>
 <div style="margin:16px 0 4px">${(s.listings || []).filter(l => /^https:\/\//.test(l.u)).map(l => btn(l.u, 'View listing: ' + l.t)).join('')}${btn(siteLink(s), 'Open in Resero Site', true)}</div>
+<p style="font-size:12px;color:#5b6670;margin:0 0 4px">Resero Site link: <a href="${esc(siteLink(s))}" style="color:#1A3A5C;word-break:break-all">${esc(siteLink(s))}</a></p>
 ${H2('Key facts')}
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse">
 ${row('Availability', esc(s.availNote || av[0]))}${row('Owner', esc(s.owner || 'Not known'))}${row('Last recorded sale', esc(s.lastSale || 'None found'))}${row('Size', size)}${row('Zoning', esc(s.zoning || 'Not known'))}${g ? '' : row('Asking price', esc(s.ask || 'Not published'))}${row('Council valuation, 2024', esc(cv))}</table>
@@ -268,6 +270,6 @@ async function share(s) {
   $('shC').onclick = async () => { const html = emailHtml(s, o); try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([emailText(s, o)], { type: 'text/plain' }) })]); toast('Copied. In Outlook, start a new email, paste it in and add the subject: ' + subj(), 7000); } catch (e) { toast('Could not copy here. Use “Save as PDF” or the plain-text draft instead.', 6000); } };
   $('shO').onclick = () => { const body = (o.intro ? o.intro + '\n\n' : '') + emailText(s, o); location.href = 'mailto:?subject=' + encodeURIComponent(subj()) + '&body=' + encodeURIComponent(body.slice(0, 1800)); };
   $('shPic').onclick = async () => { const img = o.img || await mapPicture(s); if (!img) return toast('The map picture could not be made'); o.img = img; download(await (await fetch(img)).blob(), `${safeName(s.name)} - map.jpg`); };
-  $('shPr').onclick = () => { const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to save as PDF'); w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(subj())}</title><style>@page{margin:14mm}body{margin:0}</style></head><body>${emailHtml(s, o)}</body></html>`); w.document.close(); setTimeout(() => w.print(), 600); };
+  $('shPr').onclick = () => { const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to save as PDF'); w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(subj())}</title><style>@page{margin:14mm}body{margin:0}@media screen{.tip{font:14px Arial;background:#fff6e0;border:1px solid #f0d28a;padding:10px 14px;margin:0 0 16px;max-width:680px}}@media print{.tip{display:none}}</style></head><body><div class="tip"><b>Choose “Save as PDF” as the printer.</b> “Microsoft Print to PDF” removes the links.</div>${emailHtml(s, o)}</body></html>`); w.document.close(); setTimeout(() => w.print(), 600); };
   paint();
 }

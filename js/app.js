@@ -221,10 +221,18 @@ export const itemLink = d => location.origin + location.pathname + '#p=' + encod
 const LINK0 = (() => { try { const h = String(location.hash || ''); if (/(^|[#&])(id|sub|unit|p|site)=/.test(h)) sessionStorage.setItem('rd-link', h); return h || sessionStorage.getItem('rd-link') || ''; } catch (e) { return location.hash || ''; } })();
 const linkProject = () => { try { return new URLSearchParams(String(LINK0).replace(/^#/, '')).get('p') || ''; } catch (e) { return ''; } };
 // Links from the summary email: #sub=TGW shows that subcontractor's open items, #unit=27 that unit's, #id=MC-012 opens the item.
+// a shared link opened while the app is already open in this tab only changes the part after #, so act on it then too
+addEventListener('hashchange', async () => { const h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); if (!h.get('site') && !h.get('id') && !h.get('sub') && !h.get('unit')) return;
+  const p = h.get('p'); if (p && (!S.project || S.project.id !== p)) { try { sessionStorage.setItem('rd-link', location.hash); } catch (e) {} await openProject(p, true); } else applyDeepLink(); });
 function applyDeepLink() {
   const h = new URLSearchParams(String(location.hash || LINK0 || '').replace(/^#/, '')); try { sessionStorage.removeItem('rd-link'); } catch (e) {} if (![...h.keys()].length) return;
   const sub = h.get('sub'), unit = h.get('unit'), id = h.get('id'); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  if (h.get('site')) { const sid = h.get('site'); setTimeout(() => { FM.setModule('sites'); if (FM.currentModule() === 'sites') SF.focusSite(sid); else toast('That link is to the Site finder, which this project or your access does not include.', 8000); }, 1500); return; }
+  if (h.get('site')) { const sid = h.get('site'); let k = 0;   // the project's sections and sites load in the background: keep trying for about 15 seconds
+    const go = () => { k++; if (FM.currentModule() !== 'sites') FM.setModule('sites');
+      if (FM.currentModule() === 'sites' && SF.hasSite(sid)) return SF.focusSite(sid);
+      if (k < 20) return setTimeout(go, 750);
+      toast(FM.currentModule() === 'sites' ? 'That site could not be found. It may have been removed.' : 'That link is to the Site finder, which this project or your access does not include.', 8000); };
+    setTimeout(go, 600); return; }
   if (h.has('tryit')) { setTimeout(() => { if (S.project && !S.testMode) Try.start(); }, 1500); return; }
   if (h.get('p') && S.project && h.get('p') !== S.project.id) return;
   const go = (k = 0) => { if (id) { const d = S.defects.find(q => q.id === id); if (d) { setTab('list'); openEditor(d); } else if (k < 8) setTimeout(() => go(k + 1), 1500); else toast(`${id} could not be found. It may have been deleted, or you may not have access to it.`, 8000); return; }
