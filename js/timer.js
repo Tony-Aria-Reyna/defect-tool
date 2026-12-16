@@ -219,7 +219,7 @@ function editEntry(e, back) {
   const s0 = c.start || kd(c.date).getTime() + 9 * 3600e3, e0 = c.end || s0 + minsOf(c) * 60e3;
   modal(`<h2>${isNew ? 'Add time' : 'Change this time'}</h2>
   <label class="f">Project<select id="teJ">${jobs().filter(j => !j.archived || j.id === c.jobId).map(j => `<option value="${esc(j.id)}" ${j.id === c.jobId ? 'selected' : ''}>${esc(jname(j))}</option>`).join('')}</select></label>
-  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">From<input type="time" id="teF" value="${hhmm(s0)}"></label><label class="f">To<input type="time" id="teT" value="${hhmm(e0)}"></label></div>
+  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">From<input type="time" id="teF" value="${hhmm(s0)}"></label><label class="f">To<input type="time" id="teT" value="${hhmm(e0)}"></label><label class="f" id="teD2w"${dk(e0) === c.date ? ' hidden' : ''}>Finished on<input type="date" id="teD2" value="${esc(dk(e0))}"></label></div>
   <p class="muted small" id="teLen"></p>
   <label class="opt"><input type="checkbox" id="teV" ${c.variation ? 'checked' : ''}> <span><b>Variation work</b></span></label>
   <label class="f">Variation reference<input id="teR" value="${esc(c.varRef || '')}" placeholder="e.g. VAR-20"></label>
@@ -227,9 +227,15 @@ function editEntry(e, back) {
   ${c.exported ? `<p class="note">This time was exported for Harvest on ${esc(new Date(c.exported).toLocaleDateString('en-NZ'))}. Changing it here does not change Harvest.</p>` : ''}
   <div class="act">${isNew ? '' : '<button id="teDel">Delete</button>'}<button id="teX">Cancel</button><button class="go" id="teOk">Save</button></div>`);
   const done = () => (back ? back() : closeModal());
-  const span = () => { const d = $('teD').value || c.date, a = new Date(d + 'T' + ($('teF').value || '00:00')).getTime(), b = new Date(d + 'T' + ($('teT').value || '00:00')).getTime(); return { d, a, b, n: Math.round((b - a) / 60e3) }; };
-  const showLen = () => { const x = span(); $('teLen').textContent = x.n > 0 ? hm(x.n) + ' (' + (x.n / 60).toFixed(2) + ' h)' : 'The To time must be after the From time'; };
-  ['teF', 'teT', 'teD'].forEach(id => $(id).oninput = showLen); showLen();
+  // the finish day is its own field, shown when the time ran past midnight (a clock left on overnight) so it can be set back
+  let d0 = c.date;
+  const span = () => { const d = $('teD').value || c.date, d2 = $('teD2w').hidden ? d : ($('teD2').value || d), a = new Date(d + 'T' + ($('teF').value || '00:00')).getTime(), b = new Date(d2 + 'T' + ($('teT').value || '00:00')).getTime(); return { d, a, b, n: Math.round((b - a) / 60e3) }; };
+  const showLen = () => { const x = span(), late = x.n > 12 * 60;
+    $('teLen').innerHTML = x.n > 0 ? hm(x.n) + ' (' + (x.n / 60).toFixed(2) + ' h)' + (late ? '. <b>That is over 12 hours: if the clock was left on, set the time you finished' + ($('teD2w').hidden ? '' : ' and the day') + '.</b>' : '')
+      : 'The To time must be after the From time' + ($('teD2w').hidden ? '. <a href="#" id="teD2s">Finished on another day?</a>' : '');
+    const sh = $('teD2s'); if (sh) sh.onclick = ev => { ev.preventDefault(); $('teD2w').hidden = false; $('teD2').value = $('teD').value; showLen(); }; };
+  $('teD').oninput = () => { if ($('teD2w').hidden || $('teD2').value === d0) $('teD2').value = $('teD').value; d0 = $('teD').value; showLen(); };
+  ['teF', 'teT', 'teD2'].forEach(id => $(id).oninput = showLen); showLen();
   $('teX').onclick = done;
   if ($('teDel')) $('teDel').onclick = async () => { const m = monthOf(e.start); await loadMonth(m); T.months[m] = T.months[m].filter(x => x.id !== e.id); await saveMonth(m); toast('Deleted'); done(); };
   $('teOk').onclick = async () => {
