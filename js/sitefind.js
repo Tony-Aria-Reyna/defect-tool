@@ -87,7 +87,7 @@ export function view() {
   <p class="note sfsum">${L.length ? `${live} of ${L.length} sites may still be available. ${n.todo || 0} to decide for ${esc(C[V.cl])}.` : 'No sites yet.'}${scan ? ` <span class="muted">Latest site scan: ${esc(nzDate(scan.scan))}.</span>` : ''}</p>
   ${nu.length + ch.length ? `<div class="fmwarn"><b>The latest site scan has ${nu.length} new and ${ch.length} updated site${nu.length + ch.length === 1 ? '' : 's'}.</b><span>Your decisions and notes are kept.</span><button class="btn2 go" id="sfScan">Bring them in</button></div>` : ''}
   <div class="sftabs">${TABS.map(([k, l]) => `<button class="${V.tab === k ? 'on' : ''}" data-t="${k}">${l} <b>${n[k] || 0}</b></button>`).join('')}</div>
-  <div id="sfList">${list.length ? list.map(card).join('') : `<p class="muted" style="padding:24px 0">${V.q ? 'No sites match that search.' : { todo: 'Nothing left to decide for this client.', yes: 'No sites marked Yes yet.', check: 'Nothing waiting on a check.', no: 'No sites ruled out yet.', gone: 'No sold sites.' }[V.tab]}</p>`}</div>`;
+  <div class="sfgrid"><div id="sfList">${list.length ? list.map(card).join('') : `<p class="muted" style="padding:24px 0">${V.q ? 'No sites match that search.' : { todo: 'Nothing left to decide for this client.', yes: 'No sites marked Yes yet.', check: 'Nothing waiting on a check.', no: 'No sites ruled out yet.', gone: 'No sold sites.' }[V.tab]}</p>`}</div><aside id="sfSide"><div id="sfOv"></div><p class="muted small" id="sfOvNote">Click a pin to go to that site, or a site to find it on the map.</p></aside></div>`;
   keepOpen.forEach(id => { const c = document.querySelector(`.sfc[data-id="${CSS.escape(id)}"] details`); if (c) c.open = true; }); $('fmView').scrollTop = sy;
   if (V.focus) { const c = document.querySelector(`.sfc[data-id="${CSS.escape(V.focus)}"]`); if (c) { c.classList.add('sfhi'); const d = c.querySelector('details'); if (d) d.open = true; if (V.focusN++ < 4) { const go = () => { const v = $('fmView'); v.scrollTop += c.getBoundingClientRect().top - v.getBoundingClientRect().top - 8; }; go(); setTimeout(go, 80); } } }
   document.querySelectorAll('[data-cl]').forEach(b => b.onclick = () => { V.cl = b.dataset.cl; V.open = null; view(); });
@@ -95,7 +95,9 @@ export function view() {
   $('sfQ').oninput = e => { V.q = e.target.value.trim().toLowerCase(); const p = e.target.selectionStart; view(); $('sfQ').focus(); $('sfQ').setSelectionRange(p, p); };
   $('sfMin').onchange = e => { const c = cfg(); save({ ...c, id: SET_ID, min: { ...c.min, [V.cl]: Math.max(0, +e.target.value || 0) } }); };
   $('sfAdd').onclick = () => edit(null); $('sfXls').onclick = exportCsv; if ($('sfScan')) $('sfScan').onclick = bringIn;
+  overview(list);
   const L2 = $('sfList'), site = el => all().find(x => x.id === el.closest('.sfc').dataset.id);
+  L2.addEventListener('click', e => { const c = e.target.closest('.sfc'); if (c && !e.target.closest('button,a,input,select,textarea,summary,details')) pick(c.dataset.id); });
   const setDec = (s, d) => { const dec = { ...(s.dec || {}) }; if (d) dec[V.cl] = { ...d, by: S.user.email, at: new Date().toISOString() }; else delete dec[V.cl]; s.dec = dec; save(s).catch(e => toast('That change did not save: ' + e.message, 6000)); view(); };
   L2.onclick = e => { const b = e.target.closest('button'); if (!b || !b.closest('.sfc')) return; const s = site(b), d = decOf(s);
     if (b.dataset.v) { if (d && d.v === b.dataset.v) return; const [v, r] = suggest(s); V.open = s.id; setDec(s, { v: b.dataset.v, reasons: v === b.dataset.v && v !== 'yes' ? r : [], note: (d && d.note) || '' }); }
@@ -153,9 +155,44 @@ async function findNear(s, say) {
   const keep = []; Object.keys(PLACE).forEach(t => keep.push(...near.filter(p => p.t === t).slice(0, t === 'bus' ? 6 : 4)));
   return { near: keep, busIn400: out.filter(p => p.t === 'bus' && hav(c, [p.lat, p.lng]) <= 400).length, miss };
 }
+let lfP = null;   // load Leaflet once, however many views ask for it at the same time
+const leaflet = () => window.L ? Promise.resolve() : (lfP = lfP || (async () => { if (!document.querySelector('link[data-lf]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'lib/leaflet/leaflet.css'; l.dataset.lf = 1; document.head.appendChild(l); } await loadScript('lib/leaflet/leaflet.js'); for (let i = 0; i < 50 && !window.L; i++) await wait(100); })());
+/* ---------- the overview map beside the list (wide screens): every site on the tab, numbered as in the list ---------- */
+let ov = null, ovPins = {}, ovRings = null, ovKey = '', ovSel = null;
+const COL = { yes: '#1b7a3d', check: '#d99a1c', no: '#a32222' };
+async function overview(list) {
+  const box = $('sfOv'); if (!box || !matchMedia('(min-width: 1300px)').matches) return;
+  await leaflet(); if (!$('sfOv') || !window.L) return; const L = window.L, key = V.cl + '|' + V.tab + '|' + V.q, keepView = ov && key === ovKey ? [ov.getCenter(), ov.getZoom()] : null;
+  if (ov) { try { ov.remove(); } catch (e) {} } ovPins = {}; ovRings = null;
+  ov = L.map('sfOv', { zoomSnap: 0.25 }); L.tileLayer(BASES.street[0], { maxZoom: 19, attribution: BASES.street[1], crossOrigin: true }).addTo(ov);
+  const P = list.filter(s => s.lat && s.lng);
+  P.forEach(s => { const i = list.indexOf(s) + 1, d = decOf(s), col = d ? COL[d.v] : '#011C35';
+    ovPins[s.id] = L.marker([s.lat, s.lng], { icon: L.divIcon({ className: '', html: `<span class="sfpin" style="background:${col}">${i}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), title: s.name })
+      .bindTooltip(`${i}. ${esc(s.name)}`).on('click', () => goTo(s.id)).addTo(ov); });
+  $('sfOvNote').textContent = P.length ? (P.length < list.length ? `${list.length - P.length} site${list.length - P.length === 1 ? ' has' : 's have'} no map position. ` : '') + 'Numbers match the list. Click a pin to go to that site, or a site to find it on the map.' : 'No sites on this tab to map.';
+  ovKey = key; ov.invalidateSize();
+  if (keepView) ov.setView(keepView[0], keepView[1], { animate: false });
+  else if (P.length) ov.fitBounds(L.latLngBounds(P.map(s => [s.lat, s.lng])).pad(0.15), { maxZoom: 15 }); else ov.setView([-36.87, 174.76], 10);
+  if (ovSel && ovPins[ovSel]) ring(ovSel);
+  const m0 = ov; setTimeout(() => { if (ov !== m0 || !$('sfOv')) return; ov.invalidateSize(); if (!keepView && P.length) ov.fitBounds(L.latLngBounds(P.map(s => [s.lat, s.lng])).pad(0.15), { maxZoom: 15 }); }, 150);
+}
+function ring(id) {
+  const s = all().find(x => x.id === id); if (!ov || !s || !s.lat) return; const L = window.L;
+  if (ovRings) ovRings.remove(); ovRings = L.layerGroup([800, 400].map(r => L.circle([s.lat, s.lng], { radius: r, color: '#011C35', weight: 1.2, dashArray: r === 800 ? '6 6' : null, fillOpacity: 0.04, interactive: false }))).addTo(ov);
+  Object.entries(ovPins).forEach(([k, m]) => { const el = m.getElement(); if (el) el.classList.toggle('sfsel', k === id); m.setZIndexOffset(k === id ? 1000 : 0); });
+}
+function pick(id) {   // a site clicked in the list: show it on the map
+  ovSel = id; document.querySelectorAll('.sfc.sfon').forEach(x => x.classList.remove('sfon')); const c = document.querySelector(`.sfc[data-id="${CSS.escape(id)}"]`); if (c) c.classList.add('sfon');
+  const s = all().find(x => x.id === id); if (!ov || !s || !s.lat) return; ring(id); ov.flyTo([s.lat, s.lng], Math.max(ov.getZoom(), 14.5), { duration: 0.6 });
+}
+function goTo(id) {   // a pin clicked on the map: scroll the list to that site
+  const c = document.querySelector(`.sfc[data-id="${CSS.escape(id)}"]`); if (!c) return; pick(id);
+  const v = $('fmView'); v.scrollTo({ top: v.scrollTop + c.getBoundingClientRect().top - v.getBoundingClientRect().top - 8, behavior: 'smooth' });
+}
+
 let map = null;
 async function openMap(s) {
-  if (!window.L) { if (!document.querySelector('link[data-lf]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'lib/leaflet/leaflet.css'; l.dataset.lf = 1; document.head.appendChild(l); } await loadScript('lib/leaflet/leaflet.js'); }
+  await leaflet();
   const L = window.L; let base = 'street', tile = null, layer = null;
   modal(`<h2>${esc(s.name)}</h2><div class="fbar"><span class="seg sfseg"><button data-b="street" class="on">Street</button><button data-b="aerial">Aerial</button></span><span class="muted small">Rings are 400 m and 800 m from the site, in a straight line.</span><span class="sp"></span><button class="btn2 go" id="smFind">🔎 ${s.near ? 'Refresh' : 'Find'} what is nearby</button><button class="btn2" id="smPrint">🖶 Print</button><button class="btn2" id="smX">Close</button></div>
   <div id="sfMapWrap"><div id="sfMap"></div><aside id="sfNear"></aside></div><p class="note" id="sfMapNote"></p>`, true);
