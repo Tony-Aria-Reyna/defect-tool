@@ -2,7 +2,7 @@
 // is broken, who holds each open item, and the chain around any one item. Procore stays the shared record; this is the
 // contract administrator's own view of it. The conversion and the gap rules are in pcmirror.js.
 import { S } from './state.js';
-import { $, esc, toast, modal, closeModal, busy, nzDate, todayISO } from './util.js';
+import { $, esc, toast, modal, closeModal, busy, nzDate, nzDT, todayISO } from './util.js';
 import { COLL, all, of, body, st, outBox, F, view, infoState, infoOpen, isOwed, needOf, scorecard } from './contract.js';
 import { toItems, gaps, trail, isMirror } from './pcmirror.js';
 
@@ -22,10 +22,12 @@ export async function importMirror(file) {
     const m = { ...(have[n.id] || {}), ...n }; KEEP.forEach(k => { if (o[k] != null && o[k] !== '') m[k] = o[k]; }); if (o.ownerSet) { m.owner = o.owner; m.person = o.person; }
     if (!have[n.id]) nu++; else if (['status', 'due', 'answered', 'owner', 'subject'].some(k => (o[k] || '') !== (m[k] || '')) || JSON.stringify(o.links || []) !== JSON.stringify(m.links || [])) ch++;
     return { ...m, updated: stamp, updatedBy: S.user.email }; });
+  // items from an earlier pull that this pull no longer holds (deleted in Procore, or renamed in an earlier version of the matching) go
+  const keep = new Set(L.map(i => i.id)), prev = mirrored(); if (L.length >= 0.9 * prev.length) stale.push(...prev.filter(i => !keep.has(i.id) && !stale.includes(i)));
   const kinds = {}; L.forEach(i => kinds[i.pcKind] = (kinds[i.pcKind] || 0) + 1);
   out.push({ id: META, kind: '_pc', pulled: j.pulled || stamp, project: j.projectName || '', host: j.host || '', count: L.length, kinds, brought: stamp, updated: stamp, updatedBy: S.user.email });
   try { await S.store.bulkSave(S.project.id, COLL, out); for (const x of stale) await S.store.deleteItem(S.project.id, COLL, x.id);
-    toast(`${file.name}: ${nu} new, ${ch} changed, ${L.length - nu - ch} unchanged${stale.length ? `, ${stale.length} old CSV rows replaced` : ''}`, 8000); }
+    toast(`${file.name}: ${nu} new, ${ch} changed, ${L.length - nu - ch} unchanged${stale.length ? `, ${stale.length} old rows removed` : ''}`, 8000); }
   catch (e) { toast('Could not bring it in: ' + e.message, 7000); } b.done();
 }
 
@@ -36,10 +38,10 @@ export function pcView() {
   const M = meta(), L = mirrored(), today = todayISO();
   const imp = `<button class="btn2 ${M ? '' : 'go'}" id="pcImp">⬆ Procore pull file</button><input type="file" id="pcFile" accept=".json,application/json" hidden>`;
   if (!L.length) { body(`<div class="fbar"><span style="flex:1"></span>${imp}</div><div class="empty2"><b>Nothing brought in from Procore yet.</b> A pull file holds every RFI, submittal, CAN, CI, price submission and notice on the project, with the links between them. Ask Claude to pull it from Procore, then bring the file in here. Nothing is ever written back to Procore.</div>`); return wire(); }
-  const G = gaps(L, today), n = k => (G.find(g => g.k === k) || { rows: [] }).rows.length, old = M && M.pulled ? days(M.pulled.slice(0, 10), today) : null;
+  const G = gaps(L, today), n = k => (G.find(g => g.k === k) || { rows: [] }).rows.length, hrs = M && M.pulled ? (Date.now() - new Date(M.pulled)) / 36e5 : null;
   const R = L.filter(i => i.pcKind === 'RFI' && infoOpen(i)), late = R.filter(i => infoState(i).left < 0), mine = R.filter(i => /Matt Wickham|Resero/i.test(i.owner || ''));
   const SB = L.filter(i => i.pcKind === 'Submittal' && infoOpen(i)), SC = scorecard(L).filter(s => s.open), k = (b, s) => `<div class="kpi"><span>${s}</span><b>${b}</b></div>`;
-  body(`<div class="fbar"><p class="muted small" style="margin:0">Pulled from Procore ${M && M.pulled ? esc(nzDate(M.pulled)) : ''}${old != null && old > 3 ? ` · ${st(old + ' days old', 'warn')}` : ''} · ${L.length} items${M && M.project ? ' · ' + esc(M.project) : ''}</p><span style="flex:1"></span><button class="btn2" id="pcTidy">Procore tidy-up list</button>${imp}</div>
+  body(`<div class="fbar"><p class="muted small" style="margin:0">Pulled from Procore ${M && M.pulled ? esc(nzDT(M.pulled)) : ''}${hrs != null && hrs > 24 ? ` · ${st(hrs < 48 ? 'over a day old' : Math.floor(hrs / 24) + ' days old', 'warn')}` : ''} · ${L.length} items${M && M.project ? ' · ' + esc(M.project) : ''}</p><span style="flex:1"></span><button class="btn2" id="pcTidy">Procore tidy-up list</button>${imp}</div>
     <div class="kpis">${k(`${late.length} of ${R.length}`, `Open RFIs past their date${mine.length ? ` · ${mine.length} held by Resero` : ''}`)}${k(SB.length, `Open submittal revisions · ${SB.filter(i => /can be closed/.test(i.closeNote || '')).length} can be closed`)}${k(n('canNoCi'), 'CANs with no instruction')}${k(n('vpsOpen') + n('vpsNoCi'), `Prices awaiting assessment · ${n('vpsNoCi')} with no CI`)}${k(n('ciDraft'), 'CIs drafted, not issued')}</div>
     ${SC.length ? `<h3 class="pch">Who holds what</h3><table class="ftable"><tr><th>Held by</th><th>Open</th><th>Past date required</th><th>Worst</th><th class="hm">Closed on time</th></tr>${SC.map(s => `<tr><td><b>${esc(s.owner)}</b></td><td>${s.open}</td><td>${s.late ? st(s.late + ' late', 'bad') : st('None', 'ok')}</td><td>${s.worst ? s.worst + ' WD' : ''}</td><td class="hm">${s.closed ? Math.round(100 * s.onTime / s.closed) + '% of ' + s.closed : ''}</td></tr>`).join('')}</table><p class="muted small">RFIs and submittal reviews, by the company Procore shows as holding each one. Working Days past the date required.</p>` : ''}
     ${G.map(g => { const on = OPEN[g.k] ?? (g.k !== 'ciBare' && g.rows.length <= 12); return `<h3 class="pch click" data-g="${g.k}">${on ? '▾' : '▸'} ${esc(g.title)} <b>${g.rows.length}</b></h3>${on && g.rows.length ? `<p class="muted small">${esc(g.why)}</p><table class="ftable"><tr><th>Ref</th><th>Subject</th><th>With</th><th class="hm">Raised</th><th>Position</th></tr>${g.rows.map(r => `<tr class="click" data-id="${esc(r.item.id)}"><td><b>${esc(r.item.ref)}</b>${link(r.item)}</td><td>${esc(r.item.subject || '')}</td><td>${esc(r.with)}</td><td class="hm">${r.item.raised ? esc(nzDate(r.item.raised)) : ''}</td><td>${esc(r.note.replace(/\d{4}-\d{2}-\d{2}/g, d => nzDate(d)))}</td></tr>`).join('')}</table>` : ''}`; }).join('')}`);
