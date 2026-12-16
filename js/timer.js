@@ -126,7 +126,7 @@ export async function openSheet(next) {
   <label class="opt"><input type="checkbox" id="tcVar" ${r && r.variation ? 'checked' : ''}> <span><b>Variation work</b> <span class="muted small">kept apart from normal time in the export</span></span></label>
   <div id="tcVarBox" style="display:${r && r.variation ? '' : 'none'}"><label class="f">Variation reference<input id="tcRef" list="tcRefs" placeholder="e.g. VAR-20 corridor wall finish" value="${esc(r && r.varRef || '')}"></label><datalist id="tcRefs">${refs.map(x => `<option>${esc(x)}</option>`).join('')}</datalist></div>
   <label class="f">What you are doing <span class="muted small">(goes into the Harvest notes)</span><input id="tcNote" placeholder="e.g. PCG report, site walk, warranty review" value="${esc(r && r.note || '')}"></label>
-  <label class="f tcat">${r ? 'Switched at' : 'Started at'} <span class="muted small">(change it if earlier)</span><input type="time" id="tcAt" value="${pad(new Date().getHours())}:${pad(new Date().getMinutes())}"></label>
+  <label class="f tcat">${r ? 'Switched at' : 'Started at'} <span class="muted small">(change it if earlier)</span><input type="time" step="300" id="tcAt" value="${pad(new Date().getHours())}:${pad(new Date().getMinutes())}"></label>
   ${LV.length ? `<h3 class="sec">Live variations <span class="muted small">(from each project's Contract section; tap to clock onto one)</span></h3><div class="tcjobs">${LV.map((x, i) => { const on = r && r.variation && r.jobId === x.j.id && r.varRef === x.ref; return `<button data-tv="${i}" class="var ${on ? 'on' : ''}"><b>${esc(x.ref)}</b><small>${esc(jname(x.j))} · ${on ? 'running · ' + hm(minsOf(r)) : esc(x.status)}</small></button>`; }).join('')}</div><h3 class="sec">Projects</h3>` : ''}
   <div class="tcjobs">${J.map(j => `<button data-tj="${esc(j.id)}" class="${r && r.jobId === j.id ? 'on' : ''}"><b>${esc(jname(j))}</b><small>${r && r.jobId === j.id ? 'running · ' + hm(minsOf(r)) : esc(j.client || '')}</small></button>`).join('')}</div>
   <p class="muted small" id="tcHint">${r ? 'To move onto a variation on the same project, tick Variation work, type the reference and tap the project again.' : ''}</p>
@@ -165,7 +165,7 @@ export async function openSheet(next) {
 function fixStart() {
   const r = running(); if (!r) return openSheet(); const d = new Date(r.start);
   modal(`<h2>🕘 When did you start?</h2><p>The clock on <b>${esc(jname(job(r.jobId)))}</b>${r.variation ? ` (variation ${esc(r.varRef || '')})` : ''} shows a start of ${tm(r.start)}${dk(r.start) !== dk(Date.now()) ? ' on ' + dayTxt(dk(r.start)) : ''}. Change it to when you really started.</p>
-  <div class="grid"><label class="f">Day<input type="date" id="fsD" value="${dk(r.start)}" max="${dk(Date.now())}"></label><label class="f">Time<input type="time" id="fsT" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
+  <div class="grid"><label class="f">Day<input type="date" id="fsD" value="${dk(r.start)}" max="${dk(Date.now())}"></label><label class="f">Time<input type="time" step="300" id="fsT" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
   <div class="act"><button id="fsX">Cancel</button><button class="go" id="fsOk">Save start time</button></div>`);
   $('fsX').onclick = () => openSheet();
   $('fsOk').onclick = async () => { const now = running(); if (!now) return openSheet();
@@ -219,7 +219,7 @@ function editEntry(e, back) {
   const s0 = c.start || kd(c.date).getTime() + 9 * 3600e3, e0 = c.end || s0 + minsOf(c) * 60e3;
   modal(`<h2>${isNew ? 'Add time' : 'Change this time'}</h2>
   <label class="f">Project<select id="teJ">${jobs().filter(j => !j.archived || j.id === c.jobId).map(j => `<option value="${esc(j.id)}" ${j.id === c.jobId ? 'selected' : ''}>${esc(jname(j))}</option>`).join('')}</select></label>
-  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">From<input type="time" id="teF" value="${hhmm(s0)}"></label><label class="f">To<input type="time" id="teT" value="${hhmm(e0)}"></label><label class="f" id="teD2w"${dk(e0) === c.date ? ' hidden' : ''}>Finished on<input type="date" id="teD2" value="${esc(dk(e0))}"></label></div>
+  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">From<input type="time" step="300" id="teF" value="${hhmm(s0)}"></label><label class="f">To<input type="time" step="300" id="teT" value="${hhmm(e0)}"></label><label class="f" id="teD2w"${dk(e0) === c.date ? ' hidden' : ''}>Finished on<input type="date" id="teD2" value="${esc(dk(e0))}"></label></div>
   <p class="muted small" id="teLen"></p>
   <label class="opt"><input type="checkbox" id="teV" ${c.variation ? 'checked' : ''}> <span><b>Variation work</b></span></label>
   <label class="f">Variation reference<input id="teR" value="${esc(c.varRef || '')}" placeholder="e.g. VAR-20"></label>
@@ -299,7 +299,7 @@ function longCheck() {
   const r = running(); if (!r || r.pausedAt || modalOpen() || minsOf(r) < 600 || (r.checked && Date.now() - r.checked < 4 * 3600e3)) return;
   const def = new Date(Math.min(Date.now() - 60e3, r.start + 8 * 3600e3));
   modal(`<h2>⏱ Still working?</h2><p>The clock has been on <b>${esc(jname(job(r.jobId)))}</b> for ${hm(minsOf(r))}, since ${dayTxt(dk(r.start))} at ${tm(r.start)}.</p>
-  <div class="grid"><label class="f">If you stopped earlier: day<input type="date" id="lcD" value="${dk(def.getTime())}"></label><label class="f">Time<input type="time" id="lcT" value="${pad(def.getHours())}:${pad(def.getMinutes())}"></label></div>
+  <div class="grid"><label class="f">If you stopped earlier: day<input type="date" id="lcD" value="${dk(def.getTime())}"></label><label class="f">Time<input type="time" step="300" id="lcT" value="${pad(def.getHours())}:${pad(def.getMinutes())}"></label></div>
   <div class="act"><button id="lcGo">Yes, still going</button><button class="go" id="lcStop">I stopped at that time</button></div>`);
   $('lcGo').onclick = async () => { r.checked = Date.now(); await saveRoot(); closeModal(); };
   $('lcStop').onclick = async () => { const t = new Date($('lcD').value + 'T' + ($('lcT').value || '00:00')).getTime(); if (!(t > r.start)) { toast('That is before it started'); return; } if (t > Date.now()) { toast('That is in the future'); return; } await stop(t); closeModal(); };
