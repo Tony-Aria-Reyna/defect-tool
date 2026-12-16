@@ -18,6 +18,8 @@ async function liveVars() {
 const DOMAIN = 'reseroproperty.co.nz';
 const st = () => S.realStore || S.store;
 const pad = n => String(n).padStart(2, '0');
+const r5 = ms => Math.floor(ms / 300e3) * 300e3;   // down to the 5 minutes, for the times a form suggests
+const eod = ms => { const d = kd(dk(ms)); d.setDate(d.getDate() + 1); return d.getTime() - 60e3; };   // 11:59 pm on that day: the clock never runs past midnight
 const dk = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const kd = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const hm = mins => { mins = Math.max(0, Math.round(mins)); return `${Math.floor(mins / 60)}:${pad(mins % 60)}`; };
@@ -80,7 +82,7 @@ function chips() {
 async function stop(at, quiet) {
   const r = running(); if (!r) return;
   // stopped at a typed time while paused: whichever came first, the pause or that time
-  const end = at ? Math.min(at, r.pausedAt || at) : (r.pausedAt || Date.now()), mins = Math.round(Math.max(0, end - r.start - (r.pausedMs || 0)) / 60e3), m = monthOf(r.start);
+  const end = Math.min(at ? Math.min(at, r.pausedAt || at) : (r.pausedAt || Date.now()), eod(r.start)), mins = Math.round(Math.max(0, end - r.start - (r.pausedMs || 0)) / 60e3), m = monthOf(r.start);
   if (mins >= 1) { await loadMonth(m); const e = { id: r.id, jobId: r.jobId, date: dk(r.start), start: r.start, end, mins, note: r.note || '' }; if (r.variation) { e.variation = true; e.varRef = r.varRef || ''; } T.months[m].push(e); await saveMonth(m); }
   T.root.running = null; await saveRoot(); if (!quiet) toast(mins >= 1 ? `Stopped · ${hm(mins)} on ${jname(job(r.jobId))}` : 'Stopped (under a minute, not kept)');
 }
@@ -114,6 +116,7 @@ async function start(jobId, o) {
 
 /* ---------- the one window: projects as big buttons, the variation switch, and Stop ---------- */
 export async function openSheet(next) {
+  if (overnight(running())) return longCheck(true);
   if (typeof next !== 'string') next = '';
   if (!eligible()) { toast('The time clock is for Resero Property staff'); return; }
   if (!T.root || !T.root.on) return turnOn();
@@ -126,7 +129,7 @@ export async function openSheet(next) {
   <label class="opt"><input type="checkbox" id="tcVar" ${r && r.variation ? 'checked' : ''}> <span><b>Variation work</b> <span class="muted small">kept apart from normal time in the export</span></span></label>
   <div id="tcVarBox" style="display:${r && r.variation ? '' : 'none'}"><label class="f">Variation reference<input id="tcRef" list="tcRefs" placeholder="e.g. VAR-20 corridor wall finish" value="${esc(r && r.varRef || '')}"></label><datalist id="tcRefs">${refs.map(x => `<option>${esc(x)}</option>`).join('')}</datalist></div>
   <label class="f">What you are doing <span class="muted small">(goes into the Harvest notes)</span><input id="tcNote" placeholder="e.g. PCG report, site walk, warranty review" value="${esc(r && r.note || '')}"></label>
-  <label class="f tcat">${r ? 'Switched at' : 'Started at'} <span class="muted small">(change it if earlier)</span><input type="time" step="300" id="tcAt" value="${pad(new Date().getHours())}:${pad(new Date().getMinutes())}"></label>
+  <label class="f tcat">${r ? 'Switched at' : 'Started at'} <span class="muted small">(change it if earlier)</span><input type="time" step="300" min="00:00" id="tcAt" value="${pad(new Date(r5(Date.now())).getHours())}:${pad(new Date(r5(Date.now())).getMinutes())}"></label>
   ${LV.length ? `<h3 class="sec">Live variations <span class="muted small">(from each project's Contract section; tap to clock onto one)</span></h3><div class="tcjobs">${LV.map((x, i) => { const on = r && r.variation && r.jobId === x.j.id && r.varRef === x.ref; return `<button data-tv="${i}" class="var ${on ? 'on' : ''}"><b>${esc(x.ref)}</b><small>${esc(jname(x.j))} · ${on ? 'running · ' + hm(minsOf(r)) : esc(x.status)}</small></button>`; }).join('')}</div><h3 class="sec">Projects</h3>` : ''}
   <div class="tcjobs">${J.map(j => `<button data-tj="${esc(j.id)}" class="${r && r.jobId === j.id ? 'on' : ''}"><b>${esc(jname(j))}</b><small>${r && r.jobId === j.id ? 'running · ' + hm(minsOf(r)) : esc(j.client || '')}</small></button>`).join('')}</div>
   <p class="muted small" id="tcHint">${r ? 'To move onto a variation on the same project, tick Variation work, type the reference and tap the project again.' : ''}</p>
@@ -165,7 +168,7 @@ export async function openSheet(next) {
 function fixStart() {
   const r = running(); if (!r) return openSheet(); const d = new Date(r.start);
   modal(`<h2>🕘 When did you start?</h2><p>The clock on <b>${esc(jname(job(r.jobId)))}</b>${r.variation ? ` (variation ${esc(r.varRef || '')})` : ''} shows a start of ${tm(r.start)}${dk(r.start) !== dk(Date.now()) ? ' on ' + dayTxt(dk(r.start)) : ''}. Change it to when you really started.</p>
-  <div class="grid"><label class="f">Day<input type="date" id="fsD" value="${dk(r.start)}" max="${dk(Date.now())}"></label><label class="f">Time<input type="time" step="300" id="fsT" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
+  <div class="grid"><label class="f">Day<input type="date" id="fsD" value="${dk(r.start)}" max="${dk(Date.now())}"></label><label class="f">Time<input type="time" step="300" min="00:00" id="fsT" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
   <div class="act"><button id="fsX">Cancel</button><button class="go" id="fsOk">Save start time</button></div>`);
   $('fsX').onclick = () => openSheet();
   $('fsOk').onclick = async () => { const now = running(); if (!now) return openSheet();
@@ -214,12 +217,13 @@ function settings() {
 
 /* ---------- add or change a block of time ---------- */
 function editEntry(e, back) {
-  const isNew = !e, nowMs = Date.now(), c = e ? { ...e } : { jobId: (running() || {}).jobId || (jobs().find(j => !j.archived) || {}).id, date: dk(nowMs), start: nowMs - 3600e3, end: nowMs, note: '' };
+  const isNew = !e, nowMs = Date.now(), c = e ? { ...e } : { jobId: (running() || {}).jobId || (jobs().find(j => !j.archived) || {}).id, date: dk(nowMs), start: r5(nowMs) - 3600e3, end: r5(nowMs), note: '' };
   const hhmm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-  const s0 = c.start || kd(c.date).getTime() + 9 * 3600e3, e0 = c.end || s0 + minsOf(c) * 60e3;
+  const s0 = c.start || kd(c.date).getTime() + 9 * 3600e3, e1 = c.end || s0 + minsOf(c) * 60e3, over = e1 > eod(s0), e0 = over ? Math.max(s0 + 300e3, r5(eod(s0))) : e1;
   modal(`<h2>${isNew ? 'Add time' : 'Change this time'}</h2>
   <label class="f">Project<select id="teJ">${jobs().filter(j => !j.archived || j.id === c.jobId).map(j => `<option value="${esc(j.id)}" ${j.id === c.jobId ? 'selected' : ''}>${esc(jname(j))}</option>`).join('')}</select></label>
-  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">From<input type="time" step="300" id="teF" value="${hhmm(s0)}"></label><label class="f">To<input type="time" step="300" id="teT" value="${hhmm(e0)}"></label><label class="f" id="teD2w"${dk(e0) === c.date ? ' hidden' : ''}>Finished on<input type="date" id="teD2" value="${esc(dk(e0))}"></label></div>
+  <div class="grid"><label class="f">Day<input type="date" id="teD" value="${esc(c.date)}"></label><label class="f">From<input type="time" step="300" min="00:00" id="teF" value="${hhmm(s0)}"></label><label class="f">To<input type="time" step="300" min="00:00" id="teT" value="${hhmm(e0)}"></label></div>
+  ${over ? `<p class="note">This time ran past midnight (the clock was left on). Set the time you finished on that day.</p>` : ''}
   <p class="muted small" id="teLen"></p>
   <label class="opt"><input type="checkbox" id="teV" ${c.variation ? 'checked' : ''}> <span><b>Variation work</b></span></label>
   <label class="f">Variation reference<input id="teR" value="${esc(c.varRef || '')}" placeholder="e.g. VAR-20"></label>
@@ -227,15 +231,9 @@ function editEntry(e, back) {
   ${c.exported ? `<p class="note">This time was exported for Harvest on ${esc(new Date(c.exported).toLocaleDateString('en-NZ'))}. Changing it here does not change Harvest.</p>` : ''}
   <div class="act">${isNew ? '' : '<button id="teDel">Delete</button>'}<button id="teX">Cancel</button><button class="go" id="teOk">Save</button></div>`);
   const done = () => (back ? back() : closeModal());
-  // the finish day is its own field, shown when the time ran past midnight (a clock left on overnight) so it can be set back
-  let d0 = c.date;
-  const span = () => { const d = $('teD').value || c.date, d2 = $('teD2w').hidden ? d : ($('teD2').value || d), a = new Date(d + 'T' + ($('teF').value || '00:00')).getTime(), b = new Date(d2 + 'T' + ($('teT').value || '00:00')).getTime(); return { d, a, b, n: Math.round((b - a) / 60e3) }; };
-  const showLen = () => { const x = span(), late = x.n > 12 * 60;
-    $('teLen').innerHTML = x.n > 0 ? hm(x.n) + ' (' + (x.n / 60).toFixed(2) + ' h)' + (late ? '. <b>That is over 12 hours: if the clock was left on, set the time you finished' + ($('teD2w').hidden ? '' : ' and the day') + '.</b>' : '')
-      : 'The To time must be after the From time' + ($('teD2w').hidden ? '. <a href="#" id="teD2s">Finished on another day?</a>' : '');
-    const sh = $('teD2s'); if (sh) sh.onclick = ev => { ev.preventDefault(); $('teD2w').hidden = false; $('teD2').value = $('teD').value; showLen(); }; };
-  $('teD').oninput = () => { if ($('teD2w').hidden || $('teD2').value === d0) $('teD2').value = $('teD').value; d0 = $('teD').value; showLen(); };
-  ['teF', 'teT', 'teD2'].forEach(id => $(id).oninput = showLen); showLen();
+  const span = () => { const d = $('teD').value || c.date, a = new Date(d + 'T' + ($('teF').value || '00:00')).getTime(), b = new Date(d + 'T' + ($('teT').value || '00:00')).getTime(); return { d, a, b, n: Math.round((b - a) / 60e3) }; };
+  const showLen = () => { const x = span(); $('teLen').innerHTML = x.n > 0 ? hm(x.n) + ' (' + (x.n / 60).toFixed(2) + ' h)' + (x.n > 12 * 60 ? '. <b>That is over 12 hours: check the times.</b>' : '') : 'The To time must be after the From time'; };
+  ['teF', 'teT', 'teD'].forEach(id => $(id).oninput = showLen); showLen();
   $('teX').onclick = done;
   if ($('teDel')) $('teDel').onclick = async () => { const m = monthOf(e.start); await loadMonth(m); T.months[m] = T.months[m].filter(x => x.id !== e.id); await saveMonth(m); toast('Deleted'); done(); };
   $('teOk').onclick = async () => {
@@ -295,14 +293,18 @@ async function exportWeek(mon, days, list) {
 }
 
 /* ---------- the clock left on: after 10 hours it asks; on a computer, opening the app with nothing running asks once ---------- */
-function longCheck() {
-  const r = running(); if (!r || r.pausedAt || modalOpen() || minsOf(r) < 600 || (r.checked && Date.now() - r.checked < 4 * 3600e3)) return;
-  const def = new Date(Math.min(Date.now() - 60e3, r.start + 8 * 3600e3));
-  modal(`<h2>⏱ Still working?</h2><p>The clock has been on <b>${esc(jname(job(r.jobId)))}</b> for ${hm(minsOf(r))}, since ${dayTxt(dk(r.start))} at ${tm(r.start)}.</p>
-  <div class="grid"><label class="f">If you stopped earlier: day<input type="date" id="lcD" value="${dk(def.getTime())}"></label><label class="f">Time<input type="time" step="300" id="lcT" value="${pad(def.getHours())}:${pad(def.getMinutes())}"></label></div>
-  <div class="act"><button id="lcGo">Yes, still going</button><button class="go" id="lcStop">I stopped at that time</button></div>`);
-  $('lcGo').onclick = async () => { r.checked = Date.now(); await saveRoot(); closeModal(); };
-  $('lcStop').onclick = async () => { const t = new Date($('lcD').value + 'T' + ($('lcT').value || '00:00')).getTime(); if (!(t > r.start)) { toast('That is before it started'); return; } if (t > Date.now()) { toast('That is in the future'); return; } await stop(t); closeModal(); };
+// The clock never runs past midnight. Left on overnight, it asks for the finish time on its own day first; left on for
+// 10 hours in a day, it asks whether you are still going.
+const overnight = r => !!r && !r.pausedAt && Date.now() > eod(r.start);
+function longCheck(force) {
+  const r = running(); if (!r || (modalOpen() && !force)) return;
+  const night = overnight(r) || (r.pausedAt && Date.now() > eod(r.start)); if (!night && (r.pausedAt || minsOf(r) < 600 || (r.checked && Date.now() - r.checked < 4 * 3600e3))) return;
+  const def = new Date(night ? Math.max(r.start + 300e3, r5(Math.min(eod(r.start), r.start + 8 * 3600e3))) : Math.max(r.start + 300e3, r5(Math.min(Date.now() - 60e3, r.start + 8 * 3600e3))));
+  modal(`<h2>⏱ ${night ? 'The clock was left on' : 'Still working?'}</h2><p>The clock has been on <b>${esc(jname(job(r.jobId)))}</b> since ${dayTxt(dk(r.start))} at ${tm(r.start)}.${night ? ' It stops at midnight, so set the time you finished that day.' : ''}</p>
+  <label class="f">${night ? 'Finished at' : 'If you stopped earlier, the time'} (${esc(dayTxt(dk(r.start)))})<input type="time" step="300" min="00:00" id="lcT" value="${pad(def.getHours())}:${pad(def.getMinutes())}"></label>
+  <div class="act">${night ? '' : '<button id="lcGo">Yes, still going</button>'}<button class="go" id="lcStop">${night ? 'Save' : 'I stopped at that time'}</button></div>`);
+  if ($('lcGo')) $('lcGo').onclick = async () => { r.checked = Date.now(); await saveRoot(); closeModal(); };
+  $('lcStop').onclick = async () => { const t = new Date(dk(r.start) + 'T' + ($('lcT').value || '00:00')).getTime(); if (!(t > r.start)) { toast('That is before it started at ' + tm(r.start)); return; } if (t > Date.now()) { toast('That is in the future'); return; } await stop(t); closeModal(); if (night) toast('Saved. Tap the clock to start today.'); };
 }
 function askOnOpen() {
   try { const d = new Date(); if (!T.root || !T.root.on || running() || cfg().nag === false || modalOpen() || !jobs().length) return; if (!matchMedia('(pointer:fine)').matches) return; if (d.getDay() < 1 || d.getDay() > 5 || d.getHours() < 7 || d.getHours() >= 18) return;
