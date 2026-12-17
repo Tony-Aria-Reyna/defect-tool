@@ -26,6 +26,12 @@ const seed = async () => env.withSecurityRulesDisabled(async ctx => {
   await setDoc(doc(db, `projects/${P}/log/l1`), { email: 'x' });
   await setDoc(doc(db, `projects/${P}/contract/t1`), { kind: 'time', ref: 'NOD #4', assessment: 'Notice out of time' });
   await setDoc(doc(db, `projects/${P}/sites/s1`), { name: '3 Kings Road', dec: {} });
+  const ask = { ref: 'DEC-12', title: 'Generator', options: [{ k: 'A', label: 'Order now' }, { k: 'B', label: 'Wait' }], status: 'Open', answer: null, thread: [], approvers: [] };
+  for (const q of ['q1', 'q4', 'q5', 'q6', 'q7']) await setDoc(doc(db, `projects/${P}/decide/${q}`), ask);
+  await setDoc(doc(db, `projects/${P}/decide/q2`), { ...ask, approvers: ['someone@client.co.nz'] });
+  await setDoc(doc(db, `projects/${P}/decide/q8`), { ...ask, approvers: ['fm@client.co.nz'] });
+  await setDoc(doc(db, `projects/${P}/decide/q3`), { ...ask, status: 'Approved', answer: { choice: 'A', by: 'fm@client.co.nz', at: '1' } });
+  await setDoc(doc(db, `projects/${P}/decide/q9`), { ...ask, thread: [{ by: 'adm@resero.co.nz', txt: 'Context', role: 'admin' }] });
   await setDoc(doc(db, 'library/typicals'), { items: [{ t: 'A' }, { t: 'B' }] });
   await setDoc(doc(db, 'projects', 'p2'), { name: 'Other', memberUids: ['oth'], members: { oth: 'admin' } });
   const st = ctx.storage();
@@ -207,5 +213,33 @@ await t('client cannot read a contract item', () => no(getDoc(D('fm', pp('contra
 await t('viewer cannot read a contract item', () => no(getDoc(D('cli', pp('contract/t1')))));
 
 await env.cleanup();
+// the client decision page
+const yes = (by, k = 'A') => ({ answer: { choice: k, label: '', note: '', by, name: 'F', at: '2026-12-18T10:00:00Z' }, status: k === 'decline' ? 'Declined' : 'Approved', updated: 'x', updatedBy: by });
+await t('the client reads a decision request', () => ok(getDoc(D('fm', pp('decide/q1')))));
+await t('the client lists the decision requests', () => ok(getDocs(collection(db('fm'), pp('decide')))));
+await t('a contractor cannot read the decision page', () => no(getDoc(D('con', pp('decide/q1')))));
+await t('an editor cannot read the decision page', () => no(getDoc(D('ed', pp('decide/q1')))));
+await t('a viewer cannot read the decision page', () => no(getDoc(D('cli', pp('decide/q1')))));
+await t('the client cannot publish a request', () => no(setDoc(D('fm', pp('decide/qx')), { title: 'x', status: 'Open' })));
+await t('an admin publishes a request', () => ok(setDoc(D('adm', pp('decide/qa')), { title: 'Paint', status: 'Open', answer: null, thread: [] })));
+await t('the client approves an option in their own name', () => ok(updateDoc(D('fm', pp('decide/q1')), yes('fm@client.co.nz'))));
+await t('the client cannot answer again', () => no(updateDoc(D('fm', pp('decide/q3')), yes('fm@client.co.nz', 'B'))));
+await t('the client cannot answer in someone else\'s name', () => no(updateDoc(D('fm', pp('decide/q4')), yes('boss@client.co.nz'))));
+await t('the client cannot change the request', () => no(updateDoc(D('fm', pp('decide/q4')), { title: 'Something else', updatedBy: 'fm@client.co.nz' })));
+await t('the client cannot approve with a decline status', () => no(updateDoc(D('fm', pp('decide/q4')), { ...yes('fm@client.co.nz'), status: 'Declined' })));
+await t('the client cannot withdraw a request', () => no(updateDoc(D('fm', pp('decide/q4')), { status: 'Withdrawn', updatedBy: 'fm@client.co.nz' })));
+await t('the client declines with a reason', () => ok(updateDoc(D('fm', pp('decide/q5')), { ...yes('fm@client.co.nz', 'decline'), answer: { ...yes('fm@client.co.nz', 'decline').answer, note: 'Too dear' } })));
+await t('only the named approver can answer', () => no(updateDoc(D('fm', pp('decide/q2')), yes('fm@client.co.nz'))));
+await t('a named approver must have confirmed their email', () => no(updateDoc(D('nvc', pp('decide/q2')), yes('someone@client.co.nz'))));
+await t('a named approver with a confirmed email answers', () => ok(updateDoc(D('fm', pp('decide/q8')), yes('fm@client.co.nz'))));
+await t('the client asks a question', () => ok(updateDoc(D('fm', pp('decide/q6')), { thread: [{ by: 'fm@client.co.nz', txt: 'When is it needed?', role: 'client', at: '1' }], updated: 'x', updatedBy: 'fm@client.co.nz' })));
+await t('the client adds to a thread without touching what is there', () => ok(updateDoc(D('fm', pp('decide/q9')), { thread: [{ by: 'adm@resero.co.nz', txt: 'Context', role: 'admin' }, { by: 'fm@client.co.nz', txt: 'Thanks', role: 'client' }], updatedBy: 'fm@client.co.nz' })));
+await t('the client cannot rewrite the thread', () => no(updateDoc(D('fm', pp('decide/q9')), { thread: [{ by: 'fm@client.co.nz', txt: 'Mine only', role: 'client' }], updatedBy: 'fm@client.co.nz' })));
+await t('the client cannot post in someone else\'s name', () => no(updateDoc(D('fm', pp('decide/q7')), { thread: [{ by: 'adm@resero.co.nz', txt: 'Approved', role: 'admin' }], updatedBy: 'fm@client.co.nz' })));
+await t('the client cannot ask on an answered request', () => no(updateDoc(D('fm', pp('decide/q3')), { thread: [{ by: 'fm@client.co.nz', txt: 'Hmm', role: 'client' }], updatedBy: 'fm@client.co.nz' })));
+await t('the client cannot delete a request', () => no(deleteDoc(D('fm', pp('decide/q7')))));
+await t('an admin records the answer', () => ok(updateDoc(D('adm', pp('decide/q3')), { recorded: '2026-12-18', updatedBy: 'adm@resero.co.nz' })));
+await t('a contractor cannot answer', () => no(updateDoc(D('con', pp('decide/q7')), yes('con@gmail.com'))));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

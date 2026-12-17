@@ -45,6 +45,24 @@ service cloud.firestore {
     function scoped(pid) { return !isSuper() && roleOf(pid) in ['editor', 'viewer', 'client', 'inspector'] && scope(pid).size() > 0; }
     function inScope(pid, src) { return !scoped(pid) || src in scope(pid); }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // The client decision page. An answer from the client's team: once, while the request is open, in the person's own name.
+    // Where the request names who may approve, that is access granted by an email address, so the address must be confirmed.
+    function clientAnswer() {
+      return changed().hasOnly(['answer', 'status', 'updated', 'updatedBy'])
+        && resource.data.get('status', '') == 'Open' && resource.data.get('answer', null) == null
+        && request.resource.data.answer.by == myEmail() && request.resource.data.answer.choice is string
+        && ((request.resource.data.status == 'Approved' && request.resource.data.answer.choice != 'decline')
+            || (request.resource.data.status == 'Declined' && request.resource.data.answer.choice == 'decline'))
+        && (resource.data.get('approvers', []).size() == 0 || (verified() && myEmail() in resource.data.get('approvers', [])));
+    }
+    // A question from the client's team: one new entry at the end, in the person's own name; earlier entries untouched.
+    function clientAsk() {
+      return changed().hasOnly(['thread', 'updated', 'updatedBy'])
+        && resource.data.get('status', '') == 'Open'
+        && request.resource.data.thread.size() == resource.data.get('thread', []).size() + 1
+        && request.resource.data.thread.hasAll(resource.data.get('thread', []))
+        && request.resource.data.thread[request.resource.data.thread.size() - 1].by == myEmail();
+    }
 
     match /system/{doc} {
       allow read: if isSuper();
@@ -224,6 +242,13 @@ service cloud.firestore {
       // readable by the contractor, consultants or the client, whatever sections they have been given.
       match /contract/{id} {
         allow read, write: if isAdmin(pid);
+      }
+      // The client decision page: requests the admins publish for the client's team to decide (see decide.js). The client's
+      // team reads them, answers and asks questions; it cannot change a request, an earlier answer or anyone else's words.
+      match /decide/{id} {
+        allow read: if isAdmin(pid) || isClient(pid);
+        allow create, delete: if isAdmin(pid);
+        allow update: if isAdmin(pid) || (isClient(pid) && byMe() && (clientAnswer() || clientAsk()));
       }
       // Site finder (new-development projects): sites screened for clients. Admins and editors only, because one list
       // holds views on more than one client.
