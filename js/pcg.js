@@ -48,7 +48,7 @@ async function run(file) {
   } catch (e) { toast('Could not open the report: ' + (e.message || e), 7000); return; }
   closeModal();
   const ov = document.createElement('div'); ov.className = 'pcgov';
-  ov.innerHTML = `<div class="pcgbar"><b>PCG report</b><span id="pcgName">${esc(file.name)}</span><span style="flex:1"></span><span class="muted" id="pcgState">Opening…</span><button class="btn2" id="pcgSave" title="Changes save to Resero Site automatically. This saves straight away.">Save now</button><button class="btn2" id="pcgShut">Close</button></div><iframe id="pcgFrame" title="PCG Report Builder"></iframe>`;
+  ov.innerHTML = `<div class="pcgbar"><b>PCG report</b><span id="pcgName">${esc(file.name)}</span><span style="flex:1"></span><span class="muted" id="pcgState">Opening…</span><button class="btn2" id="pcgShut">Close</button></div><iframe id="pcgFrame" title="PCG Report Builder"></iframe>`;
   document.body.appendChild(ov);
   const fr = ov.querySelector('iframe'), src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   const w = () => fr.contentWindow;
@@ -108,5 +108,4 @@ async function run(file) {
     if (failed && !confirm('The latest changes could not be saved to Resero Site. Close anyway and lose them?')) return;
     shut();
   };
-  $('pcgSave').onclick = () => save(true);
 }

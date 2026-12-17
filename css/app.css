@@ -859,6 +859,8 @@ tr.mlrev td{background:#f0f9f3}tr.mlrev td.mlck{border-left:3px solid #2e9b5f}.m
 .pcgov{position:fixed;inset:0;z-index:4000;background:#fff;display:flex;flex-direction:column}
 .pcgbar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#011C35;color:#fff;font-size:14px}
 .pcgbar .muted{color:#BFD3DC}
+.pcgbar .btn2{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55)}
+.pcgbar .btn2:hover{background:rgba(255,255,255,.12)}
 .pcgov iframe{flex:1;border:0;width:100%}
 .pcgrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e3e7ec}
 .pch{font-size:14px;margin:18px 0 6px;color:var(--navy2)}.pch.click{cursor:pointer}.pch b{background:var(--grey);border-radius:10px;padding:1px 8px;font-size:12px;margin-left:4px}
