@@ -23,7 +23,7 @@ const WD = k => `${k} working day${Math.abs(k) === 1 ? '' : 's'}`;
 export function periods(c = {}) {
   if (c.payCca) return { prov: 0, ded: 0, sched: 20, pay: 20, basis: 'Construction Contracts Act 2002 defaults (ss 18 and 22): the contract sets no payment periods' };
   const p = k => has(c[k]) && +c[k] > 0 ? +c[k] : PAY_DEF[k];
-  return { prov: p('provWD'), ded: p('dedWD'), sched: p('schedWD'), pay: p('payWD'), basis: `${c.form || 'NZS 3910'} 12.2 as set up for this contract` };
+  return { prov: p('provWD'), ded: p('dedWD'), sched: p('schedWD'), pay: p('payWD'), basis: `Clause 12.2 of ${c.form || 'NZS 3910'}, as set up for this contract` };
 }
 // cal: { region, extra }. The Act's own defaults run on its calendar alone, without the contract's extra non-working days.
 export function payDates(x, c = {}, cal = {}) {
