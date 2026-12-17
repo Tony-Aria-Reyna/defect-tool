@@ -380,10 +380,11 @@ function humanNotes(d) {
   return (d.history || []).slice().sort((a, b) => String(b.t || '').localeCompare(String(a.t || ''))).map(h => { const t = String(h.txt || ''), m = WF_LABELS.exec(t); if (m) return { h, label: m[1], text: m[2] }; if (!t.trim() || SYS_TXT.test(t)) return null; return { h, label: '', text: t }; }).filter(Boolean);
 }
 // The latest thing someone else said (so a contractor sees the reviewer's words and the reviewer sees the contractor's); failing that, the latest note of all.
-function lastNote(d) { const L = humanNotes(d); return L.find(n => n.h.who !== S.user.name) || L[0] || null; }
-const lastNoteHtml = (d, title) => { const n = lastNote(d); return n ? `<div class="lastc"><div class="lch">${esc(title || 'Latest comment')} · ${esc(n.h.who || '')} · ${esc(nzDT(n.h.t))}${n.label ? ` <span class="hk">${esc(n.label)}</span>` : ''}</div><div class="lcrow"><div class="lct">${esc(n.text)}</div>${(n.h.photos || []).length ? `<div class="lcph"><img data-lcp="0" alt="Photo with this comment"><span class="phn">📷 ${n.h.photos.length}</span></div>` : ''}</div></div>` : ''; };
+// The item record shows the latest note from anyone, your own included. The reply dialogs (Comment, Ready for inspection, Reopen) show what you are answering instead.
+function lastNote(d, others) { const L = humanNotes(d); return (others && L.find(n => n.h.who !== S.user.name)) || L[0] || null; }
+const lastNoteHtml = (d, title, others) => { const n = lastNote(d, others); return n ? `<div class="lastc"><div class="lch">${esc(title || 'Latest comment')} · ${esc(n.h.who || '')} · ${esc(nzDT(n.h.t))}${n.label ? ` <span class="hk">${esc(n.label)}</span>` : ''}</div><div class="lcrow"><div class="lct">${esc(n.text)}</div>${(n.h.photos || []).length ? `<div class="lcph"><img data-lcp="0" alt="Photo with this comment"><span class="phn">📷 ${n.h.photos.length}</span></div>` : ''}</div></div>` : ''; };
 // Wire the photo on the latest comment: tap opens them all, press and hold peeks.
-async function wireLastPhotos(root, d) { const n = lastNote(d), im = root && root.querySelector('img[data-lcp]'); if (!n || !im || !(n.h.photos || []).length) return; peekable(im); im.src = await photoSrc(n.h.photos[0]); im.onclick = e => { e.stopPropagation(); gallery(n.h.photos, 0, (d.id || '') + ' comment by ' + (n.h.who || '')); }; }
+async function wireLastPhotos(root, d, others) { const n = lastNote(d, others), im = root && root.querySelector('img[data-lcp]'); if (!n || !im || !(n.h.photos || []).length) return; peekable(im); im.src = await photoSrc(n.h.photos[0]); im.onclick = e => { e.stopPropagation(); gallery(n.h.photos, 0, (d.id || '') + ' comment by ' + (n.h.who || '')); }; }
 // A comment, or the note that goes with a change of status. The words are typed or spoken here, not on the main sheet.
 let ND_FILES = [], noteDropRef = null;
 export const noteDropOpen = () => !!(noteDropRef && $('ndDrop') && $('modal').classList.contains('show'));
@@ -392,12 +393,12 @@ export function noteDrop(fs) { if (noteDropRef) noteDropRef(fs); }
 function cmPhotoName(d, n) { const u = d.unit ? (/^unit/i.test(String(d.unit)) ? d.unit : 'Unit ' + d.unit) : (d.general ? 'General' : ''); return [d.id || 'New item', u, todayISO(), 'by ' + (S.user.name || 'user')].filter(Boolean).join(' ') + (n > 1 ? ' (' + n + ')' : ''); }
 function noteDialog(o) {
   const d = ED.d, con = can.contractor();
-  modal(`<h2>${esc(o.title)}</h2><p class="note"><b>${esc(d.id)}</b> · ${esc(d.title || d.element || '')}</p>${lastNoteHtml(d, 'Last comment')}
+  modal(`<h2>${esc(o.title)}</h2><p class="note"><b>${esc(d.id)}</b> · ${esc(d.title || d.element || '')}</p>${lastNoteHtml(d, 'Last comment', true)}
     <label class="f">${esc(o.ask)}${o.required ? '' : ' <span class="muted small">(optional)</span>'}<div class="ndrow"><textarea id="ndTxt" rows="3" placeholder="${esc(o.ph || '')}"></textarea><button class="mic sm" id="ndMic" title="Hold to talk">🎤</button></div></label><p class="note small" id="ndSt">Type it, or hold the microphone and say it.</p><p><button class="mini" id="ndAi" title="Rewrites your note as a short, clear comment using the item, its history and any attached documents">✨ Tidy with AI</button> <button class="mini" id="ndUndo" style="display:none">↩ Back to my words</button></p><div id="ndQ" class="note small" style="display:none"></div>
     <div class="nddrop" id="ndDrop"><b>Attach to this ${o.warn ? 'note' : 'response'}</b> <span class="muted small">Drop files or photos here, or</span> <button class="mini" id="ndPick">choose files</button><input type="file" id="ndFiles" multiple hidden><div id="ndList"></div></div>
     ${!con && can.edit() ? `<label class="f small">On behalf of (when relaying an email or a verbal response)<select id="ndFor"><option value="">Myself</option>${peopleList().map(n => `<option>${esc(n)}</option>`).join('')}</select></label>` : ''}
     <div class="act"><button id="ndX">Cancel</button><button class="${o.warn ? 'warn' : 'go'}" id="ndGo">${esc(o.btn)}</button></div>`);
-  wireLastPhotos($('mbox'), d);
+  wireLastPhotos($('mbox'), d, true);
   const st = (t, bad) => { $('ndSt').textContent = t; $('ndSt').style.color = bad ? '#a32222' : ''; };
   holdToTalk($('ndMic'), () => dictate($('ndTxt'), $('ndMic'), st, () => {}));
   $('ndX').onclick = () => { stopDictation(); closeModal(); };
@@ -994,7 +995,7 @@ function findDocDialog() {
 }
 function readyDialog(go, close) {
   collect(); const d = ED.d, pre = '', shots = [], docs = [];
-  modal(`<h2>${close ? 'Complete and close' : 'Ready for inspection'}</h2>${close ? '<p class="note">This item is on your own register, so you can close it yourself. A photo and a short note are the record that it was done.</p>' : ''}<p class="note"><b>${esc(d.id)}</b> · ${esc(d.title || d.element || '')}</p>${lastNoteHtml(d, 'Last comment')}
+  modal(`<h2>${close ? 'Complete and close' : 'Ready for inspection'}</h2>${close ? '<p class="note">This item is on your own register, so you can close it yourself. A photo and a short note are the record that it was done.</p>' : ''}<p class="note"><b>${esc(d.id)}</b> · ${esc(d.title || d.element || '')}</p>${lastNoteHtml(d, 'Last comment', true)}
     <div class="rdsec">Proof of the fix</div>
     <div class="rd3"><button id="rdCam">📷<span>Take a photo</span></button><button id="rdGal">🖼<span>From gallery</span></button><button id="rdDoc">📎<span>File or PDF</span></button></div><div id="rdPh" class="rdph"></div><div id="rdFl" class="rdfl"></div>
     <input type="file" id="rdFile" accept="image/*" capture="environment" hidden><input type="file" id="rdFile2" accept="image/*" multiple hidden><input type="file" id="rdFile3" multiple hidden>
