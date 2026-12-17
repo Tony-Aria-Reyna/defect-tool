@@ -212,7 +212,6 @@ await t('inspector cannot read a contract item', () => no(getDoc(D('ins', pp('co
 await t('client cannot read a contract item', () => no(getDoc(D('fm', pp('contract/t1')))));
 await t('viewer cannot read a contract item', () => no(getDoc(D('cli', pp('contract/t1')))));
 
-await env.cleanup();
 // the client decision page
 const yes = (by, k = 'A') => ({ answer: { choice: k, label: '', note: '', by, name: 'F', at: '2026-12-18T10:00:00Z' }, status: k === 'decline' ? 'Declined' : 'Approved', updated: 'x', updatedBy: by });
 await t('the client reads a decision request', () => ok(getDoc(D('fm', pp('decide/q1')))));
@@ -241,5 +240,6 @@ await t('the client cannot delete a request', () => no(deleteDoc(D('fm', pp('dec
 await t('an admin records the answer', () => ok(updateDoc(D('adm', pp('decide/q3')), { recorded: '2026-12-18', updatedBy: 'adm@resero.co.nz' })));
 await t('a contractor cannot answer', () => no(updateDoc(D('con', pp('decide/q7')), yes('con@gmail.com'))));
 
+await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
