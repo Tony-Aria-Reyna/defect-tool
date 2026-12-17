@@ -4,6 +4,7 @@
 //   Decisions    client decisions, tracked from "awaiting decision" to "confirmed on site"
 //   Actions      who owes what by when, reviewed meeting by meeting (PCG, client weekly, design and contractor)
 //   Meetings     the three meeting series share the registers above; each meeting links to its recording (TicNote)
+//   Risks, payment claims and cost are in contract3.js; the client decision page is decide.js.
 // Everything here is kept in the project's "contract" collection, which only project admins can read or write
 // (see firestore.rules): assessment notes and positions must never reach the contractor or consultants.
 import { canPcg, openPcg } from './pcg.js';
@@ -13,6 +14,8 @@ import { aiCall } from './ai.js';
 import { addWD, wdBetween, REGIONS } from './workdays.js';
 import * as X2 from './contract2.js';
 import * as PC from './procore.js';
+import * as X3 from './contract3.js';
+import * as D3 from './decide.js';
 
 export const COLL = 'contract', SET_ID = '_settings';
 export const all = () => (S.fm && S.fm.contract) || [];
@@ -23,7 +26,9 @@ export const DEF = {
   noticeWD: 20, noticeStrict: false, detailsChaseWD: 20, instructWD: 10, icWD: 20, vprWD: 10, rfiWD: 5, stuckWD: 5,
   critPath: false, concurrent: false, weatherNote: '', ldRate: 0, timeRate: 0, due: '',
   wxRain: 13, wxStation: '', region: 'Auckland / Northland', extra: '', series: 'PCG, Client weekly, Design and contractor', mailTag: '', notes: '',
+  contractSum: '', contingency: '', budget: '', payCca: false, provWD: 7, dedWD: 10, schedWD: 12, payWD: 17,
 };
+export const DUE_WD = 7;   // a new action or decision is due this many Working Days out unless a date is given
 export const cfg = () => ({ ...DEF, ...(all().find(x => x.id === SET_ID) || {}) });
 export const wdc = () => { const c = cfg(); return { region: c.region, extra: String(c.extra || '').split(/[,\s]+/).filter(Boolean) }; };
 export const seriesList = () => String(cfg().series || DEF.series).split(',').map(s => s.trim()).filter(Boolean);
@@ -93,8 +98,8 @@ export const overdue = x => !!(x.due && x.due < todayISO());
 let TAB = 'now';
 export const F = { q: '', show: 'open', owner: '', series: '' };
 // Four groups, with This week as the front page. Each group keeps its own last-opened tab.
-const GROUPS = [['now', 'This week', ['now']], ['g-time', 'Time', ['time', 'delay', 'prog', 'wx']], ['g-info', 'Information and variations', ['info', 'vpr', 'pc']], ['g-dec', 'Decisions and actions', ['dec', 'act', 'mtg']], ['g-con', 'Contract', ['obl', 'in', 'set']]];
-const TABS = [['now', 'This week'], ['time', 'Notices and claims'], ['delay', 'Delay events'], ['prog', 'Programme'], ['wx', 'Weather'], ['info', 'Information (RFIs)'], ['vpr', 'Variations'], ['pc', 'Procore trail'], ['dec', 'Decisions'], ['act', 'Actions'], ['mtg', 'Meetings'], ['obl', 'Obligations'], ['in', 'Intake'], ['set', 'Set-up']];
+const GROUPS = [['now', 'This week', ['now']], ['g-time', 'Time', ['time', 'delay', 'prog', 'wx']], ['g-info', 'Information and variations', ['info', 'vpr', 'pc']], ['g-pay', 'Payment and cost', ['pay', 'cost']], ['g-dec', 'Decisions, actions and risks', ['dec', 'act', 'risk', 'mtg']], ['g-con', 'Contract', ['obl', 'in', 'set']]];
+const TABS = [['now', 'This week'], ['time', 'Notices and claims'], ['delay', 'Delay events'], ['prog', 'Programme'], ['wx', 'Weather'], ['info', 'Information (RFIs)'], ['vpr', 'Variations'], ['pc', 'Procore trail'], ['pay', 'Payment claims'], ['cost', 'Cost'], ['dec', 'Decisions'], ['act', 'Actions'], ['risk', 'Risks'], ['mtg', 'Meetings'], ['obl', 'Obligations'], ['in', 'Intake'], ['set', 'Set-up']];
 const LAST = {};
 export const groupOf = t => GROUPS.find(g => g[2].includes(t)) || GROUPS[0];
 export const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
@@ -103,14 +108,15 @@ export const goTab = t => { TAB = t; view(); };
 export function view() {
   if (!can.admin()) { $('fmView').innerHTML = '<div class="empty2">This section is for the contract administrator only.</div>'; return; }
   if (X2.walkGuard()) return;
-  const n = { time: of('time').filter(timeLive).length, info: of('info').filter(i => owedOpen(i) && infoState(i).left < 0).length, dec: of('decision').filter(decOpen).length, act: of('action').filter(actOpen).length, vpr: of('vpr').filter(X2.vprLive).length, obl: of('obl').filter(o => X2.oblState(o).bad).length };
+  const n = { time: of('time').filter(timeLive).length, info: of('info').filter(i => owedOpen(i) && infoState(i).left < 0).length, dec: of('decision').filter(decOpen).length, act: of('action').filter(actOpen).length, vpr: of('vpr').filter(X2.vprLive).length, obl: of('obl').filter(o => X2.oblState(o).bad).length,
+    risk: of('risk').filter(r => r.status === 'Active' && r.rating === 'High').length, pay: of('pay').filter(x => X3.clocksOf(x).some(c => c.cls === 'bad' || c.cls === 'warn')).length };
   n.in = X2.inboxCount(); const G = groupOf(TAB), lab = k => (TABS.find(x => x[0] === k) || [k, k])[1], sum = g => g[2].reduce((a, k) => a + (n[k] || 0), 0); LAST[G[0]] = TAB;
   $('fmView').innerHTML = `<div class="fbar"><h2>Contract</h2><div class="ctabs cgroups">${GROUPS.map(g => `<button data-g="${g[0]}" class="${G === g ? 'on' : ''}">${g[1]}${sum(g) ? ` <b>${sum(g)}</b>` : ''}</button>`).join('')}</div></div>
     ${G[2].length > 1 ? `<div class="ctabs csub">${G[2].map(k => `<button data-t="${k}" class="${TAB === k ? 'on' : ''}">${lab(k)}${n[k] ? ` <b>${n[k]}</b>` : ''}</button>`).join('')}</div>` : ''}
     <p class="muted small cnote">Visible to project admins only. Nothing here is shown to the contractor, consultants or the client.</p><div id="cBody"></div>`;
   document.querySelectorAll('.cgroups button').forEach(b => b.onclick = () => { const g = GROUPS.find(x => x[0] === b.dataset.g); TAB = LAST[g[0]] || g[2][0]; F.q = ''; F.owner = ''; view(); });
   document.querySelectorAll('.csub button').forEach(b => b.onclick = () => { TAB = b.dataset.t; F.q = ''; F.owner = ''; view(); });
-  ({ now, time: timeView, info: infoView, dec: decView, act: actView, mtg: mtgView, set: setView, delay: X2.delayView, prog: X2.progView, wx: X2.wxView, vpr: X2.vprView, obl: X2.oblView, in: X2.intakeView, pc: PC.pcView })[TAB]();
+  ({ now, time: timeView, info: infoView, dec: decView, act: actView, mtg: mtgView, set: setView, delay: X2.delayView, prog: X2.progView, wx: X2.wxView, vpr: X2.vprView, obl: X2.oblView, in: X2.intakeView, pc: PC.pcView, risk: X3.riskView, pay: X3.payView, cost: X3.costView })[TAB]();
 }
 export const body = html => { $('cBody').innerHTML = html; };
 export const rowClick = (sel, fn) => document.querySelectorAll(sel).forEach(r => r.onclick = e => { if (e.target.closest('button,a,select,input')) return; fn(all().find(x => x.id === r.dataset.id)); });
@@ -122,8 +128,8 @@ function running() {
   of('info').filter(infoOpen).forEach(i => { const s = infoState(i); if (s.left != null && s.left <= 3) R.push({ id: i.id, what: `${i.ref} ${i.subject}`, txt: `${s.txt}. Needed ${nzDate(needOf(i))}.`, due: needOf(i), cls: s.cls, who: i.person || i.owner || '', tab: 'info' }); });
   of('decision').filter(decOpen).forEach(d => { const a = stageAge(d), late = overdue(d); if (late || (a != null && a > cfg().stuckWD)) R.push({ id: d.id, what: `${d.ref} ${d.text}`, txt: `${d.stage}${a != null ? ' for ' + a + ' Working Days' : ''}${d.due ? '. Next step due ' + nzDate(d.due) : ''}.`, due: d.due || '', cls: late ? 'bad' : 'warn', who: d.owner || '', tab: 'dec' }); });
   of('action').filter(a => actOpen(a) && a.due && gap(today, a.due) <= 3).forEach(a => R.push({ id: a.id, what: `${a.ref} ${a.text}`, txt: a.due < today ? `Overdue since ${nzDate(a.due)}.` : `Due ${nzDate(a.due)}.`, due: a.due, cls: a.due < today ? 'bad' : 'warn', who: a.owner || '', tab: 'act' }));
-  X2.extraRunning(R);
-  const rank = { bad: 0, warn: 1, info: 2, ok: 3 }, first = r => r.tab === 'time' ? 0 : 1;   // notices and claims lead: their dates cannot be recovered later
+  X2.extraRunning(R); X3.extraRunning(R); D3.running(R);
+  const rank = { bad: 0, warn: 1, info: 2, ok: 3 }, first = r => r.tab === 'time' || r.tab === 'pay' ? 0 : 1;   // notices, claims and payment deadlines lead: their dates cannot be recovered later
   return R.sort((a, b) => first(a) - first(b) || rank[a.cls] - rank[b.cls] || String(a.due || '9').localeCompare(String(b.due || '9')));
 }
 function now() {
@@ -131,7 +137,7 @@ function now() {
   const I = of('info').filter(owedOpen), late = I.filter(i => infoState(i).left < 0), D = of('decision').filter(decOpen), A = of('action').filter(actOpen), R = running(), unq = T.filter(t => t.received && !(+t.daysClaimed > 0)).length;
   const k = (b, s, t) => `<div class="kpi" data-go="${t}"><span>${s}</span><b>${b}</b></div>`;
   body(`${all().length <= 1 && !c.contractor ? '<div class="empty2" style="margin-bottom:12px"><b>Start in Set-up.</b> Enter the contract periods and rates, then bring in the RFI register and the PCG data file from the Information and Actions tabs.</div>' : ''}
-    <div class="kpis">${k(T.length, `Live notices and claims${unq ? ` · ${unq} with no period claimed` : ''}`, 'time')}${k(ex.days ? ex.days + ' WD' : 'None', `Working Days claimed${ex.days ? ` · ${money(ex.ld)} LD relief · ${money(ex.cost)} time cost` : ''}`, 'time')}${k(`${late.length} of ${I.length}`, 'Open information items past the date required', 'info')}${k(D.filter(d => d.stage === 'Awaiting decision').length, 'Matters awaiting a decision', 'dec')}${k(D.filter(d => d.stage !== 'Awaiting decision').length, 'Decisions made, not yet confirmed on site', 'dec')}${k(`${A.filter(overdue).length} of ${A.length}`, 'Open actions overdue', 'act')}</div>
+    <div class="kpis">${k(T.length, `Live notices and claims${unq ? ` · ${unq} with no period claimed` : ''}`, 'time')}${k(ex.days ? ex.days + ' WD' : 'None', `Working Days claimed${ex.days ? ` · ${money(ex.ld)} LD relief · ${money(ex.cost)} time cost` : ''}`, 'time')}${k(`${late.length} of ${I.length}`, 'Open information items past the date required', 'info')}${k(D.filter(d => d.stage === 'Awaiting decision').length, 'Matters awaiting a decision', 'dec')}${k(D.filter(d => d.stage !== 'Awaiting decision').length, 'Decisions made, not yet confirmed on site', 'dec')}${k(`${A.filter(overdue).length} of ${A.length}`, 'Open actions overdue', 'act')}${of('risk').length ? k(of('risk').filter(r => r.status === 'Active' && r.rating === 'High').length, 'Risks rated high', 'risk') : ''}${of('pay').length ? k(of('pay').filter(x => !x.schedOn && x.status !== 'Withdrawn').length, 'Payment claims waiting for a schedule', 'pay') : ''}</div>
     <div class="fbar"><h2 style="font-size:15px">Needs attention</h2><span style="flex:1"></span>${of('prog').length ? '<button class="btn2 go" id="cWalk">Site walk</button>' : ''}<button class="btn2 go" id="cMd">📋 MD briefing</button>${canPcg() ? '<button class="btn2 go" id="cRep">📄 PCG reports</button>' : ''}<button class="btn2" id="cBrief">Weekly client update</button><button class="btn2" id="cLet">Letters</button><button class="btn2" id="cChase">Chase list by consultant</button><button class="btn2" id="cPcg">PCG report section</button></div>
     ${R.length ? `<table class="ftable"><tr><th>Item</th><th>Position</th><th class="hm">With</th><th>Date</th></tr>${R.slice(0, F.allNow ? 200 : 12).map(r => `<tr class="click" data-id="${esc(r.id)}" data-tab="${r.tab}"><td><b>${esc(r.what.slice(0, 90))}</b></td><td>${st(r.cls === 'bad' ? 'Overdue' : r.cls === 'warn' ? 'Watch' : 'Running', r.cls)} ${esc(r.txt)}</td><td class="hm">${esc(r.who)}</td><td>${r.due ? esc(nzDate(r.due)) : ''}</td></tr>`).join('')}</table>${R.length > 12 ? `<p class="small"><a href="#" id="cMore">${F.allNow ? 'Show the first 12 only' : `Show all ${R.length}`}</a></p>` : ''}` : '<div class="empty2">Nothing is overdue or due within three Working Days.</div>'}`);
   document.querySelectorAll('.kpi[data-go]').forEach(x => x.onclick = () => { TAB = x.dataset.go; view(); });
@@ -146,7 +152,7 @@ function now() {
   $('cChase').onclick = () => outBox('Chase list by consultant', chaseText(), 'One block for each company holding open information, oldest need date first.');
   $('cPcg').onclick = () => outBox('PCG report: time and information', pcgText(), 'For the programme and design sections of the PCG report.');
 }
-export const openItem = x => x && ({ time: editTime, info: editInfo, decision: editDec, action: editAct, meeting: runMeeting, delay: X2.editDelay, vpr: X2.editVpr, obl: X2.editObl })[x.kind]?.(x);
+export const openItem = x => x && ({ time: editTime, info: editInfo, decision: editDec, action: editAct, meeting: runMeeting, delay: X2.editDelay, vpr: X2.editVpr, obl: X2.editObl, risk: X3.editRisk, pay: X3.editPay, costline: X3.editLine })[x.kind]?.(x);
 
 /* --- a small form builder so each editor is a list of fields --- */
 export function form(spec, o) {
@@ -155,7 +161,8 @@ export function form(spec, o) {
     if (f.t === 'ta') return `<label class="${cl} full">${esc(f.l)}<textarea id="${id}" rows="${f.rows || 3}">${esc(v)}</textarea></label>`;
     if (f.t === 'sel') return `<label class="${cl}">${esc(f.l)}<select id="${id}">${f.blank ? '<option value=""></option>' : ''}${f.L.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}${v && !f.L.includes(v) ? `<option selected>${esc(v)}</option>` : ''}</select></label>`;
     if (f.t === 'chk') return `<label class="${cl} cchk"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> ${esc(f.l)}</label>`;
-    return `<label class="${cl}">${esc(f.l)}<input id="${id}" type="${f.t === 'date' ? 'date' : f.t === 'num' ? 'number' : f.t === 'url' ? 'url' : 'text'}" value="${esc(v)}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ''}></label>`; }).join('')}</div>`;
+    const dl = f.dl && f.dl.length ? `<datalist id="${id}_dl">${f.dl.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : '';   // pick a name already on the project, or type a new one
+    return `<label class="${cl}">${esc(f.l)}<input id="${id}" type="${f.t === 'date' ? 'date' : f.t === 'num' ? 'number' : f.t === 'url' ? 'url' : 'text'}" value="${esc(v)}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ''} ${dl ? `list="${id}_dl" autocomplete="off"` : ''}>${dl}</label>`; }).join('')}</div>`;
 }
 export const read = spec => { const o = {}; spec.forEach(f => { if (f.h) return; const e = $('cf_' + f.k); o[f.k] = f.t === 'chk' ? e.checked : f.t === 'num' ? (e.value === '' ? '' : +e.value) : e.value.trim(); }); return o; };
 export function editor(title, spec, o, isNew, extra, onSave, kindLabel) {
@@ -279,10 +286,11 @@ function decView() {
   document.querySelectorAll('[data-adv]').forEach(b => b.onclick = async () => { const d = all().find(x => x.id === b.dataset.adv), nx = STAGES[STAGES.indexOf(d.stage) + 1]; await save({ ...d, stage: nx, stageOn: todayISO(), log: [...(d.log || []), { d: todayISO(), to: nx, by: S.user.email }] }); toast(`${d.ref}: ${nx}`); });
 }
 function editDec(d) {
-  const isNew = !d; d = d ? { ...d } : { id: uid(), kind: 'decision', stage: 'Decided', madeOn: todayISO(), stageOn: todayISO() }; const was = d.stage;
-  const spec = [{ k: 'ref', l: 'Ref' }, { k: 'stage', l: 'Stage', t: 'sel', L: [...STAGES, 'Not proceeding'] }, { k: 'text', l: 'Decision', t: 'ta', rows: 2 }, { k: 'madeOn', l: 'Decided (or raised) on', t: 'date' }, { k: 'madeBy', l: 'Decided by' }, { k: 'source', l: 'Where it was decided (meeting, email)' }, { k: 'link', l: 'Link to the record', t: 'url', ph: 'TicNote or document link' }, { k: 'owner', l: 'Next step with' }, { k: 'due', l: 'Next step due', t: 'date' }, { k: 'docRef', l: 'References (VPR, CI, variation no.)' }, { k: 'value', l: 'Cost, if known' }, { k: 'notes', l: 'Notes', t: 'ta', rows: 2 }];
-  const hist = (d.log || []).length ? `<p class="muted small">${d.log.map(l => `${esc(nzDate(l.d))}: ${esc(l.to)}`).join(' · ')}</p>` : '';
+  const isNew = !d; d = d ? { ...d } : { id: uid(), kind: 'decision', stage: 'Decided', madeOn: todayISO(), stageOn: todayISO(), due: plus(todayISO(), DUE_WD) }; const was = d.stage;
+  const spec = [{ k: 'ref', l: 'Ref' }, { k: 'stage', l: 'Stage', t: 'sel', L: [...STAGES, 'Not proceeding'] }, { k: 'text', l: 'Decision', t: 'ta', rows: 2 }, { k: 'madeOn', l: 'Decided (or raised) on', t: 'date' }, { k: 'madeBy', l: 'Decided by', dl: X3.owners() }, { k: 'source', l: 'Where it was decided (meeting, email)' }, { k: 'link', l: 'Link to the record', t: 'url', ph: 'TicNote or document link' }, { k: 'owner', l: 'Next step with', dl: X3.owners() }, { k: 'due', l: 'Next step due', t: 'date' }, { k: 'docRef', l: 'References (VPR, CI, variation no.)' }, { k: 'value', l: 'Cost, if known' }, { k: 'notes', l: 'Notes', t: 'ta', rows: 2 }];
+  const hist = ((d.log || []).length ? `<p class="muted small">${d.log.map(l => `${esc(nzDate(l.d))}: ${esc(l.to)}${l.via ? ' (' + esc(l.via) + ')' : ''}`).join(' · ')}</p>` : '') + (isNew ? '' : D3.decBlock(d));
   editor(isNew ? 'New decision' : `${d.ref} decision`, spec, d, isNew, hist, n => { if (!n.text) { toast('Say what the decision is'); return null; } if (!n.ref) n.ref = nextRef('decision', 'DEC'); if (n.stage !== was || isNew) { n.stageOn = todayISO(); n.log = [...(d.log || []), { d: todayISO(), to: n.stage, by: S.user.email }]; } return n; }, 'decision');
+  if (!isNew) D3.wireBlock(d);
 }
 
 /* --- Actions --- */
@@ -305,8 +313,8 @@ function actView() {
   $('cImp').onclick = () => $('cFile').click(); $('cFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPcg(f); };
 }
 function editAct(a, preset) {
-  const isNew = !a, SL = seriesList(); a = a ? { ...a } : { id: uid(), kind: 'action', status: 'Open', raised: todayISO(), series: SL.slice(0, 1), ...(preset || {}) };
-  const spec = [{ k: 'ref', l: 'Ref' }, { k: 'status', l: 'Status', t: 'sel', L: ACT_ST }, { k: 'text', l: 'Action', t: 'ta', rows: 2 }, { k: 'owner', l: 'Owner (a named person)' }, { k: 'due', l: 'Due', t: 'date' }, { k: 'cat', l: 'Workstream' }, { k: 'raised', l: 'Raised', t: 'date' }, { k: 'notes', l: 'Notes', t: 'ta', rows: 2 }];
+  const isNew = !a, SL = seriesList(); a = a ? { ...a } : { id: uid(), kind: 'action', status: 'Open', raised: todayISO(), due: plus(todayISO(), DUE_WD), series: SL.slice(0, 1), ...(preset || {}) };
+  const spec = [{ k: 'ref', l: 'Ref' }, { k: 'status', l: 'Status', t: 'sel', L: ACT_ST }, { k: 'text', l: 'Action', t: 'ta', rows: 2 }, { k: 'owner', l: 'Owner (a named person)', dl: X3.owners() }, { k: 'due', l: 'Due', t: 'date' }, { k: 'cat', l: 'Workstream' }, { k: 'raised', l: 'Raised', t: 'date' }, { k: 'notes', l: 'Notes', t: 'ta', rows: 2 }];
   const pick = `<p class="cser"><b>Reviewed at:</b> ${SL.map((s, i) => `<label><input type="checkbox" data-ser="${i}" ${(a.series || []).includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join(' ')}</p>${(a.updates || []).length ? `<div class="cbox">${a.updates.map(u => `<div class="small">${esc(nzDate(u.d))}${u.s ? ' (' + esc(u.s) + ')' : ''}: ${esc(u.status || '')}${u.note ? '. ' + esc(u.note) : ''}</div>`).join('')}</div>` : ''}`;
   editor(isNew ? 'New action' : `${a.ref} action`, spec, a, isNew, pick, n => { if (!n.text) { toast('Say what the action is'); return null; } if (!n.ref) n.ref = nextRef('action', 'A'); n.series = [...document.querySelectorAll('[data-ser]')].filter(x => x.checked).map(x => SL[+x.dataset.ser]); if (!actOpen(n) && !n.closed) n.closed = todayISO(); return n; }, 'action');
 }
@@ -436,7 +444,7 @@ ${T.length ? `${T.length} notice${T.length === 1 ? '' : 's'} of delay or claim${
 
 DESIGN INFORMATION
 ${I.length} items are open with the design team and contractor${late.length ? `, ${late.length} past the date required` : ', none past the date required'}.
-
+${of('pay').length ? '\n' + X3.payText(today) + '\n' : ''}${of('risk').some(r => r.status === 'Active' && /High|Moderate/.test(r.rating || '')) ? `\nTOP RISKS\n${num(of('risk').filter(r => r.status === 'Active' && /High|Moderate/.test(r.rating || '')).sort(X3.riskOrder), r => `${one(r.text)} Rated ${String(r.rating).toLowerCase()}.${r.mitigation ? ' ' + one(String(r.mitigation).replace(/^[•\-*]\s*/, '')) : ''}`)}\n` : ''}
 NEXT TEN WORKING DAYS
 ${num(soon, x => `${nzDate(x.due)}: ${one(x.text)}${x.owner ? ` (${x.owner})` : ''}`)}
 `;
@@ -458,14 +466,16 @@ ${SC.filter(s => s.open).map(s => `${s.owner} | ${s.open} | ${s.late} | ${s.wors
 
 DECISIONS (${D.length} not yet confirmed on site)
 ${STAGES.slice(0, 5).map(s => `${s}: ${D.filter(d => d.stage === s).length}`).join(' · ')}
-`;
+${of('risk').length ? '\n' + X3.riskText().replace(/^.*\n\n/, 'TOP RISKS\n') + '\n' : ''}${of('pay').length ? '\n' + X3.payText() + '\n' : ''}${+cfg().contractSum ? '\n' + X3.costText() + '\n' : ''}`;
 }
 
 /* --- Set-up: the contract's own periods and rates --- */
 function setView() {
   const c = cfg(), spec = [{ h: 'Contract' }, { k: 'form', l: 'Form of contract' }, { k: 'due', l: 'Due Date(s) for Completion', ph: 'e.g. SP2 Main Works 23 Mar 2027' }, { k: 'principal', l: 'Principal' }, { k: 'contractor', l: 'Contractor' }, { k: 'ca', l: 'Contract Administrator' }, { k: 'ic', l: 'Independent Certifier' },
     { h: 'Time (check each against the special conditions)' }, { k: 'noticeWD', l: 'Notice of grounds: Working Days after the Contractor becomes aware (10.3.2(a))', t: 'num' }, { k: 'noticeStrict', l: 'Timely notice is a condition precedent to any extension', t: 'chk' }, { k: 'instructWD', l: 'Instruction after agreement: Working Days (10.3.4)', t: 'num' }, { k: 'icWD', l: 'Independent Certifier Decision: Working Days from a request (10.3.5)', t: 'num' }, { k: 'detailsChaseWD', l: 'Chase the period claimed after this many Working Days', t: 'num' }, { k: 'critPath', l: 'No extension unless the critical path is affected', t: 'chk' }, { k: 'concurrent', l: 'Concurrent delay: time in full, time-related cost only for the excess', t: 'chk' }, { k: 'weatherNote', l: 'Weather rule', full: true },
-    { h: 'Money' }, { k: 'ldRate', l: 'Liquidated damages per Working Day ($)', t: 'num' }, { k: 'timeRate', l: 'Time-related cost per Working Day ($) (9.3.12)', t: 'num' }, { k: 'vprWD', l: 'Variation price request: Working Days for the Contractor to respond', t: 'num' },
+    { h: 'Money' }, { k: 'contractSum', l: 'Contract sum ($)', t: 'num' }, { k: 'contingency', l: 'Construction contingency ($)', t: 'num' }, { k: 'budget', l: 'Construction budget ($, if not contract sum plus contingency)', t: 'num' }, { k: 'ldRate', l: 'Liquidated damages per Working Day ($)', t: 'num' }, { k: 'timeRate', l: 'Time-related cost per Working Day ($) (9.3.12)', t: 'num' }, { k: 'vprWD', l: 'Variation price request: Working Days for the Contractor to respond', t: 'num' },
+    { h: 'Payment claims (12.2, and the Construction Contracts Act 2002)' }, { k: 'payCca', l: 'The contract sets no payment periods: use the Act\'s 20 working days for the schedule and for payment (ss 18 and 22)', t: 'chk' },
+    { k: 'provWD', l: 'Provisional payment schedule: Working Days after the claim is served', t: 'num' }, { k: 'dedWD', l: "Principal's amendments or deductions: Working Days after service", t: 'num' }, { k: 'schedWD', l: 'Payment schedule: Working Days after service', t: 'num' }, { k: 'payWD', l: 'Payment due: Working Days after service', t: 'num' },
     { h: 'Weather' }, { k: 'wxRain', l: 'Rain in 24 hours on a Working Day that counts (mm, more than)', t: 'num' }, { k: 'wxStation', l: 'Weather station the contract names' },
     { h: 'Working Days' }, { k: 'region', l: 'Anniversary day', t: 'sel', L: Object.keys(REGIONS) }, { k: 'extra', l: 'Other non-working days (YYYY-MM-DD, comma separated)' },
     { h: 'Meetings and follow-up' }, { k: 'series', l: 'Meeting series (comma separated)', full: true }, { k: 'stuckWD', l: 'Flag a decision that sits at one stage longer than (Working Days)', t: 'num' }, { k: 'mailTag', l: `Email tag for forwarded mail (blank uses "${X2.mailTag()}")`, ph: 'e.g. channel' }, { k: 'notes', l: 'Other contract notes', t: 'ta', rows: 3 }];

@@ -8,6 +8,8 @@ import { S, can } from './state.js';
 import { $, esc, toast, modal, closeModal, todayISO, nzDate, dayOf, download } from './util.js';
 import { aiCall } from './ai.js';
 import * as C from './contract.js';
+import * as X3 from './contract3.js';
+import { riskLabel } from './regsync.js';
 
 const fm = () => S.fm || {};
 const one = t => { const l = String(t || '').split(/\n/).map(x => x.trim()).filter(Boolean)[0] || ''; return l.length > 170 ? l.slice(0, 167) + '…' : l; };
@@ -51,6 +53,8 @@ export function model(days = 7, today = todayISO()) {
   time.filter(C.timeLive).forEach(t => C.clocks(t).filter(c => c.cls === 'bad').forEach(c => S4.push({ ref: t.ref, text: t.title, meta: c.txt + (c.mine ? ' · With Resero' : ''), cls: 'bad', open: open(t), due: c.due || '' })));
   act.filter(a => C.actOpen(a) && late(a.due)).forEach(a => S4.push({ ref: a.ref, text: one(a.text), meta: `${a.owner || 'No owner'} · due ${nzDate(a.due)}`, cls: 'bad', open: open(a), due: a.due }));
   dec.filter(d => C.decOpen(d) && d.stage !== 'Awaiting decision' && late(d.due)).forEach(d => S4.push({ ref: d.ref, text: one(d.text), meta: `${d.stage}, next step ${d.owner ? 'with ' + d.owner + ', ' : ''}due ${nzDate(d.due)}`, cls: 'bad', open: open(d), due: d.due }));
+  // payment claims: a missed payment schedule makes the claimed amount payable (Construction Contracts Act 2002, s 22)
+  C.of('pay').forEach(x => X3.clocksOf(x).filter(c => c.cls === 'bad').forEach(c => S4.push({ ref: x.ref, text: `Payment claim${x.claimed ? ' ' + C.money(x.claimed) : ''}`, meta: c.txt, cls: 'bad', open: open(x), due: c.due || '' })));
   S4.sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
   const owed = info.filter(i => C.infoOpen(i) && C.isOwed(i)), owedLate = owed.map(i => ({ i, s: C.infoState(i, today) })).filter(x => x.s.left != null && x.s.left < 0).sort((a, b) => a.s.left - b.s.left);
   if (owedLate.length) { const by = {}; owedLate.forEach(x => by[x.i.owner || 'Not assigned'] = (by[x.i.owner || 'Not assigned'] || 0) + 1);
@@ -60,7 +64,9 @@ export function model(days = 7, today = todayISO()) {
   if (has.defects) { const D = S.defects.filter(d => d.status !== 'Closed' && late(d.targetDate)); if (D.length) { const by = {}; D.forEach(d => by[d.responsible || 'Not assigned'] = (by[d.responsible || 'Not assigned'] || 0) + 1); const old = D.slice().sort((a, b) => a.targetDate.localeCompare(b.targetDate))[0];
       S4.push({ ref: '', text: `${plural(D.length, 'defect')} past the target date`, meta: 'Held by: ' + Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([o, k]) => `${o} ${k}`).join(', ') + `. Oldest: ${old.id}, due ${nzDate(old.targetDate)}`, cls: 'bad', open: goDefect(old.id) }); } }
 
-  // 5. Risks moving
+  // 5. Risks moving: the top risks first, then the cost position
+  C.of('risk').filter(r => r.status === 'Active' && r.rating === 'High').sort(X3.riskOrder).forEach(r => S5.push({ ref: r.ref, text: one(r.text), meta: [riskLabel(r), r.trend, r.owner && 'Owner: ' + r.owner, r.mitigation && 'Mitigation: ' + one(String(r.mitigation).replace(/^[•\-*]\s*/, ''))].filter(Boolean).join(' · '), cls: r.trend === 'Rising' ? 'bad' : 'warn', open: open(r) }));
+  if (+C.cfg().contractSum) { const K = X3.cost(); S5.push({ ref: '', text: `Forecast final cost ${C.money(K.forecast)} against a budget of ${C.money(K.budget)}`, meta: `Contingency remaining ${C.money(K.remaining)}${K.contingency ? ` (${K.remainingPct}%)` : ''} · approved variations ${C.money(K.approved)}, pending ${C.money(K.pending)}, anticipated ${C.money(K.anticipated)} · certified ${C.money(K.certified)}`, cls: K.overBudget || K.remaining < 0 ? 'bad' : K.remainingPct != null && K.remainingPct < 25 ? 'warn' : 'info' }); }
   const live = time.filter(C.timeLive); live.forEach(t => { const e = C.exposure(t); S5.push({ ref: t.ref, text: t.title, meta: `${t.type}: ${t.status}${e.days ? ` · ${C.W(e.days)} claimed${e.ld ? ', ' + C.money(e.ld) + ' LD relief' : ''}${e.cost ? ', ' + C.money(e.cost) + ' time cost' : ''}` : ' · no period claimed'}`, cls: e.days ? 'bad' : 'warn', open: open(t) }); });
   const stuck = dec.filter(d => C.decOpen(d) && d.stage !== 'Awaiting decision' && d.stageOn && C.gap(d.stageOn, today) > (C.cfg().stuckWD || 10));
   if (stuck.length) S5.push({ ref: '', text: `${plural(stuck.length, 'decision')} made but not moving`, meta: stuck.slice(0, 6).map(d => `${d.ref} (${d.stage.toLowerCase()})`).join(', '), cls: 'warn' });

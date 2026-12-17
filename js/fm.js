@@ -10,6 +10,7 @@ import * as Guide from './guide.js';
 import * as AI from './docai.js';
 import * as Act from './actions.js';
 import * as Ctr from './contract.js';
+import * as D3 from './decide.js';
 import * as SF from './sitefind.js';
 import * as Sub from './submit.js';
 import * as CS from './cschedule.js';
@@ -31,7 +32,7 @@ export function init(ctx) { X = ctx; CS.init({ getBytes: ctx.getBytes, addFreq, 
   DV.init({ subBox: Sub.boxHtml, subWire: Sub.wireBox, getBytes: ctx.getBytes, openAsset: id => { setModule('assets'); const a = fm().assets.find(x => x.id === id); if (a) editAsset(a); }, openTask: id => { setModule('maint'); const t = fm().tasks.find(x => x.id === id); if (t) editTask(t); } }); }
 const fm = () => S.fm || (S.fm = { assets: [], docs: [], tasks: [], systems: [], guide: [], actions: [] });
 export function start(pid) {
-  stop(); S.fm = { assets: [], docs: [], tasks: [], systems: [], guide: [], actions: [], contract: [], sites: [] };
+  stop(); S.fm = { assets: [], docs: [], tasks: [], systems: [], guide: [], actions: [], contract: [], sites: [], decide: [] };
   const NEED = { assets: ['assets', 'maint', 'comp', 'dash', 'docs', 'guide'], systems: ['assets', 'maint', 'comp', 'dash', 'docs', 'guide'], tasks: ['maint', 'comp', 'dash', 'assets', 'guide'], docs: ['docs', 'assets', 'maint', 'comp', 'dash', 'guide'], guide: ['guide'], actions: ['comp', 'dash'] };
   document.querySelectorAll('#modbar button').forEach(b => b.hidden = !useMod(b.dataset.m));
   const parts = { docs: [], rdocs: [] }; RIDS = new Set(); route.fn = (c, id) => c === 'docs' && RIDS.has(id) ? 'rdocs' : c;
@@ -42,12 +43,14 @@ export function start(pid) {
   if (canRestricted() && NEED.docs.some(mayUse)) unsubs.push(S.store.watchColl(pid, 'rdocs', l => { parts.rdocs = l; RIDS = new Set(l.map(d => d.id)); mergeDocs(); if (cur !== 'defects') render(); }, e => console.warn('rdocs', e)));
   // the contract administrator's section: admins only (the rules refuse everyone else)
   if (can.realAdmin()) unsubs.push(S.store.watchColl(pid, 'contract', l => { fm().contract = l; if (cur === 'contract') render(); }, e => console.warn('contract', e)));
+  // the client decision page: admins publish and record, the client's team answers (the rules refuse everyone else)
+  if (can.realAdmin() || (S.role === 'client' && D3.isOn())) unsubs.push(S.store.watchColl(pid, 'decide', l => { fm().decide = l; if (['decide', 'dash', 'contract'].includes(cur)) render(); }, e => console.warn('decide', e)));
   // the site finder, for new-development projects: admins and editors only (the rules refuse everyone else)
   if (useMod('sites')) unsubs.push(S.store.watchColl(pid, 'sites', l => { fm().sites = l; if (cur === 'sites') render(); }, e => console.warn('sites', e)));
   const first = [...document.querySelectorAll('#modbar button')].find(b => !b.hidden);
   setModule(can.client() && mayUse('dash') ? 'dash' : mayUse('defects') || !first ? 'defects' : first.dataset.m);
 }
-const useMod = m => m === 'contract' ? can.admin() : m === 'sites' ? SF.isOn(S.project) && can.edit() && !S.viewAs : mayUse(m === 'actions' ? 'comp' : m);
+const useMod = m => m === 'contract' ? can.admin() : m === 'sites' ? SF.isOn(S.project) && can.edit() && !S.viewAs : m === 'decide' ? D3.isOn() && (can.admin() || can.client()) : mayUse(m === 'actions' ? 'comp' : m);
 export function stop() { unsubs.forEach(u => u && u()); unsubs = []; }
 export function goTo(m, q) { Object.assign(F, { q: q || '', sys: '', st: '', type: '', cat: '' }); if (m === 'maint') F.win = 'all'; setModule(m); }
 export function setModule(m) {
@@ -56,7 +59,7 @@ export function setModule(m) {
   cur = m; document.querySelectorAll('#modbar button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   $('scrWork').classList.toggle('fm', m !== 'defects'); if (m === 'defects') { X.render && X.render(); return; } render();
 }
-function render() { ({ dash, assets, maint, comp, docs, contacts: contactsView, guide: Guide.view, actions: Act.view, contract: Ctr.view, sites: SF.view })[cur]?.(); }
+function render() { ({ dash, assets, maint, comp, docs, contacts: contactsView, guide: Guide.view, actions: Act.view, contract: Ctr.view, sites: SF.view, decide: D3.view })[cur]?.(); }
 
 /* ---------------------------------------------------------------- dates and helpers */
 // a date as YYYY-MM-DD in local time (toISOString would give the UTC date, a day early in New Zealand)
@@ -116,6 +119,7 @@ function dash() {
   const dnpEnd = p.pcDate ? addFreq(p.pcDate, +(p.dnpMonths || 12), 'months') : '', DL = dueList();
   const k = (c, n, l, m) => `<div class="kpi" style="--c:${c}" data-go="${m}"><b>${n}</b><span>${l}</span></div>`;
   $('fmView').innerHTML = `<div class="fbar"><h2>${esc(p.name)}: facility dashboard</h2><span class="sp"></span>${can.admin() ? '<button class="btn2 go" id="dMd">📋 MD briefing</button><button class="btn2" id="dSet">Key dates</button><button class="btn2" id="dCon">Contacts</button>' : ''}<button class="btn2" id="dIcs">📅 Calendar (.ics)</button><button class="btn2" id="dPack">⬇ FM register (Excel)</button><button class="btn2 go" id="dHand">📦 Handover pack</button></div>
+  ${D3.dashNote()}
   ${can.admin() && !p.pcDate ? '<div class="fmwarn"><b>Practical completion date not set.</b> Warranty expiry dates and the end of the defects notification period cannot be worked out until it is. <button class="btn2 go sm" id="dPcSet">Set it</button></div>' : ''}
   ${can.edit() && T.some(t => !t.nextDue) ? `<div class="fmwarn"><b>${T.filter(t => !t.nextDue).length} maintenance tasks have no due date</b>, so nothing will come up as due or overdue. <button class="btn2 go sm" id="dSch">Start the schedule</button></div>` : ''}
   <div id="dueBox">${dueHtml(DL, false)}</div>
@@ -142,6 +146,7 @@ function dash() {
   document.querySelectorAll('[data-asset]').forEach(b => b.onclick = () => editAsset(A.find(a => a.id === b.dataset.asset)));
   const redrawDue = open => { $('dueBox').innerHTML = dueHtml(DL, open); wireDue($('dueBox'), DL, redrawDue); }; wireDue($('dueBox'), DL, redrawDue);
   if ($('dMd')) $('dMd').onclick = () => import('./mdbrief.js').then(m => m.openBrief());
+  if ($('dDec')) $('dDec').onclick = () => setModule('decide');
   if ($('dSet')) $('dSet').onclick = keyDates; if ($('dPcSet')) $('dPcSet').onclick = keyDates; if ($('dSch')) $('dSch').onclick = startSchedule; if ($('dCon')) $('dCon').onclick = contactsDialog; $('dHand').onclick = Pack.packDialog;
   $('dIcs').onclick = exportIcs; $('dPack').onclick = exportFmRegister;
 }
