@@ -48,30 +48,65 @@ async function run(file) {
   } catch (e) { toast('Could not open the report: ' + (e.message || e), 7000); return; }
   closeModal();
   const ov = document.createElement('div'); ov.className = 'pcgov';
-  ov.innerHTML = `<div class="pcgbar"><b>PCG report</b><span id="pcgName">${esc(file.name)}</span><span style="flex:1"></span><span class="muted" id="pcgState"></span><button class="btn2 go" id="pcgSave">Save to Resero Site</button><button class="btn2" id="pcgShut">Close</button></div><iframe id="pcgFrame" title="PCG Report Builder"></iframe>`;
+  ov.innerHTML = `<div class="pcgbar"><b>PCG report</b><span id="pcgName">${esc(file.name)}</span><span style="flex:1"></span><span class="muted" id="pcgState">Opening…</span><button class="btn2" id="pcgSave" title="Changes save to Resero Site automatically. This saves straight away.">Save now</button><button class="btn2" id="pcgShut">Close</button></div><iframe id="pcgFrame" title="PCG Report Builder"></iframe>`;
   document.body.appendChild(ov);
   const fr = ov.querySelector('iframe'), src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   const w = () => fr.contentWindow;
+  // Live sync: every change in the builder is saved to Resero Site a few seconds after typing stops.
+  // The builder's own Save (and Ctrl + S) saves to Resero Site; "Save as" downloads a copy to the computer, for export only.
+  let ready = false, savedVer = -1, busy = false, again = false, timer = null, lastHist = 0, name = file.name, failed = false;
+  const ver = () => { try { return w().eval('UI._ver || 0'); } catch (e) { return savedVer; } };
+  const pending = () => ready && ver() !== savedVer;
+  const hm = () => new Date().toLocaleTimeString('en-NZ', { hour: '2-digit', minute: '2-digit' });
+  const state = t => { const el = $('pcgState'); if (el) el.textContent = t; };
+  const schedule = (ms = 2500) => { if (!ready) return; clearTimeout(timer); state('Unsaved changes…'); timer = setTimeout(save, ms); };
+  async function save(force) {
+    if (!ready) return;
+    if (busy) { again = true; return; }
+    if (!force && !pending()) return;
+    clearTimeout(timer); busy = true; state('Saving to Resero Site…');
+    const v = ver(); let text, nm;
+    try { text = w().eval('JSON.stringify(D, null, 1)'); nm = w().eval('dataFileName(D)'); } catch (e) { busy = false; state(''); toast('Could not read the report from the tool: ' + (e.message || e), 6000); return; }
+    if (!/\.json$/i.test(nm || '')) nm = name;
+    try {
+      const blob = new Blob([text], { type: 'application/json' });
+      await S.store.putFile(dir() + '/' + nm, blob, true);
+      // a dated copy at most every 30 minutes (and on close), so an earlier version can be recovered
+      if (force === 'close' || Date.now() - lastHist > 30 * 60000) { await S.store.putFile(dir() + '/_history/' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + ' - ' + nm, blob, true); lastHist = Date.now(); }
+      savedVer = v; name = nm; failed = false; $('pcgName') && ($('pcgName').textContent = nm);
+      try { w().eval('UI.dirty = false; UI.fileSavedAt = new Date(); updateSaved();'); } catch (e) {}
+      state('Saved to Resero Site ' + hm());
+    } catch (e) { failed = true; state('Not saved: ' + (e.message || e) + '. Retrying…'); clearTimeout(timer); timer = setTimeout(save, 20000); }
+    busy = false;
+    if (again || pending()) { again = false; schedule(1500); }
+  }
   fr.onload = async () => {
     // the builder restores its last session a moment after it loads; wait for that, then put this report in
     for (let i = 0; i < 60 && typeof w().loadData !== 'function'; i++) await new Promise(r => setTimeout(r, 100));
     await new Promise(r => setTimeout(r, 1500));
-    try { w().loadData(data); w().document.querySelectorAll('.modal').forEach(m => m.remove()); toast('Loaded ' + file.name); } catch (e) { toast('The report tool could not read this file: ' + (e.message || e), 7000); }
+    try { w().loadData(data); w().document.querySelectorAll('.modal').forEach(m => m.remove()); } catch (e) { toast('The report tool could not read this file: ' + (e.message || e), 7000); state(''); return; }
+    try {
+      w().__rsSync = { changed: () => schedule(), save: () => save(true) };
+      w().eval(`(function () {
+        const c = changed; changed = function (s) { c(s); try { __rsSync.changed(); } catch (e) {} };
+        const sf = saveFile; saveFile = function (asNew) { return asNew ? sf(true) : __rsSync.save(); };
+        const fix = () => { const q = s => document.querySelector(s);
+          const o = q('header [data-act="open"]'); if (o) o.style.display = 'none';
+          const sv = q('header [data-act="save"]'); if (sv) sv.title = 'Saves to Resero Site (it also saves automatically as you work)';
+          const sa = q('header [data-act="saveas"]'); if (sa) { sa.textContent = 'Download'; sa.title = 'Download a copy of the data file to this computer'; } };
+        fix(); setTimeout(fix, 500);
+      })()`);
+    } catch (e) { console.warn('pcg sync hook', e); }
+    savedVer = ver(); ready = true; state('Saved to Resero Site · changes save automatically'); toast('Loaded ' + file.name);
   };
   fr.src = src;
-  const shut = () => { URL.revokeObjectURL(src); ov.remove(); };
-  $('pcgShut').onclick = () => { if (confirm('Close the report? Anything not saved to Resero Site will be lost.')) shut(); };
-  $('pcgSave').onclick = async () => {
-    let text, name;
-    try { text = w().eval('JSON.stringify(D, null, 1)'); name = w().eval('dataFileName(D)'); } catch (e) { toast('Could not read the report from the tool: ' + (e.message || e), 6000); return; }
-    if (!/\.json$/i.test(name || '')) name = file.name;
-    $('pcgState').textContent = 'Saving…';
-    try {
-      const blob = new Blob([text], { type: 'application/json' });
-      await S.store.putFile(dir() + '/' + name, blob, true);
-      // a dated copy is kept each time, so an earlier save can be recovered
-      await S.store.putFile(dir() + '/_history/' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + ' - ' + name, blob, true);
-      $('pcgName').textContent = name; $('pcgState').textContent = 'Saved ' + new Date().toLocaleTimeString('en-NZ', { hour: '2-digit', minute: '2-digit' });
-    } catch (e) { $('pcgState').textContent = ''; toast('Could not save: ' + (e.message || e), 7000); }
+  const shut = () => { clearTimeout(timer); removeEventListener('beforeunload', leave); URL.revokeObjectURL(src); ov.remove(); };
+  const leave = e => { if (pending() || busy) { save(true); e.preventDefault(); e.returnValue = ''; } };
+  addEventListener('beforeunload', leave);
+  $('pcgShut').onclick = async () => {
+    if (ready && (pending() || busy || failed)) { state('Saving before closing…'); await save('close'); for (let i = 0; i < 50 && busy; i++) await new Promise(r => setTimeout(r, 200)); }
+    if (failed && !confirm('The latest changes could not be saved to Resero Site. Close anyway and lose them?')) return;
+    shut();
   };
+  $('pcgSave').onclick = () => save(true);
 }
