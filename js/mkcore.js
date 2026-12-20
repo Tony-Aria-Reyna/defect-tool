@@ -1,0 +1,125 @@
+// Markup tool: the sums. Geometry, scale, quantities and cost, kept free of the screen so they can be tested on their own.
+// A sheet is one markup: plan layers (the first is the base sheet), line types with rates, and the objects drawn on top.
+// Everything is positioned in "sheet" units: the pixels of the base layer's image.
+
+export const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+export const segLens = pts => pts.slice(1).map((p, i) => dist(pts[i], p));
+export const polyLen = (pts, closed) => segLens(closed && pts.length > 2 ? [...pts, pts[0]] : pts).reduce((a, b) => a + b, 0);
+export function polyArea(pts) { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(a / 2); }
+export function centroid(pts) { let x = 0, y = 0; pts.forEach(p => { x += p[0]; y += p[1]; }); return [x / (pts.length || 1), y / (pts.length || 1)]; }
+export function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy; let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)); }
+export function inPoly(p, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+// hold Shift: the line from a to p locks to the nearest 45 degrees
+export function lock45(a, p) { const d = dist(a, p), an = Math.round(Math.atan2(p[1] - a[1], p[0] - a[0]) / (Math.PI / 4)) * Math.PI / 4; return [a[0] + d * Math.cos(an), a[1] + d * Math.sin(an)]; }
+
+/* ---------- plan layers: where a layer's own pixels sit on the sheet (move, turn and size, never skew) ---------- */
+export const layerDefaults = l => ({ tx: 0, ty: 0, s: 1, rot: 0, op: 1, vis: true, clips: [], ...l });
+export function toSheet(l, p) { const c = Math.cos(l.rot || 0), s = Math.sin(l.rot || 0), k = l.s || 1; return [(l.tx || 0) + k * (c * p[0] - s * p[1]), (l.ty || 0) + k * (s * p[0] + c * p[1])]; }
+export function toLayer(l, p) { const c = Math.cos(l.rot || 0), s = Math.sin(l.rot || 0), k = l.s || 1, x = p[0] - (l.tx || 0), y = p[1] - (l.ty || 0); return [(c * x + s * y) / k, (-s * x + c * y) / k]; }
+// Turn and resize a layer about a fixed point on the sheet, so the point under "from" lands on "to" (the map tool's turn handle).
+export function turnAbout(l, pivot, from, to) {
+  const d0 = dist(pivot, from), d1 = dist(pivot, to); if (d0 < 1e-6 || d1 < 1e-6) return { ...l };
+  const k = d1 / d0, a = Math.atan2(to[1] - pivot[1], to[0] - pivot[0]) - Math.atan2(from[1] - pivot[1], from[0] - pivot[0]);
+  const c = Math.cos(a), s = Math.sin(a), x = (l.tx || 0) - pivot[0], y = (l.ty || 0) - pivot[1];
+  return { ...l, s: (l.s || 1) * k, rot: (l.rot || 0) + a, tx: pivot[0] + k * (c * x - s * y), ty: pivot[1] + k * (s * x + c * y) };
+}
+// Place a layer so two of its own points (a1, a2, in the layer's pixels) land on two sheet points (b1, b2).
+export function matchTwo(l, a1, a2, b1, b2) {
+  const da = dist(a1, a2), db = dist(b1, b2); if (da < 1e-6 || db < 1e-6) return { ...l };
+  const k = db / da, rot = Math.atan2(b2[1] - b1[1], b2[0] - b1[0]) - Math.atan2(a2[1] - a1[1], a2[0] - a1[0]), c = Math.cos(rot), s = Math.sin(rot);
+  return { ...l, s: k, rot, tx: b1[0] - k * (c * a1[0] - s * a1[1]), ty: b1[1] - k * (s * a1[0] + c * a1[1]) };
+}
+export function layerCorners(l) { return [[0, 0], [l.w, 0], [l.w, l.h], [0, l.h]].map(p => toSheet(l, p)); }
+
+/* ---------- scale ---------- */
+export const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };   // mm, landscape
+// two points a known distance apart
+export const scaleFromPoints = (a, b, metres) => { const d = dist(a, b); return d > 0 && metres > 0 ? metres / d : 0; };
+// a drawing scale of 1:n, given how many millimetres of paper one pixel covers
+export const scaleFromRatio = (n, mmPerPx) => n > 0 && mmPerPx > 0 ? n * mmPerPx / 1000 : 0;
+export const ratioOf = (mPerPx, mmPerPx) => mPerPx > 0 && mmPerPx > 0 ? mPerPx * 1000 / mmPerPx : 0;
+// a round scale-bar length (1, 2 or 5 times a power of ten, in metres) close to the wanted width in pixels
+export function niceBar(mPerPx, wantPx) { if (!(mPerPx > 0)) return 0; const want = wantPx * mPerPx, p = Math.pow(10, Math.floor(Math.log10(want))); const c = [1, 2, 5, 10].map(k => k * p); return c.reduce((b, x) => Math.abs(x - want) < Math.abs(b - want) ? x : b, c[0]); }
+
+/* ---------- words and numbers ---------- */
+export const round = (n, dp) => { const k = Math.pow(10, dp || 0); return Math.round((+n || 0) * k + Number.EPSILON) / k; };
+export function fmtQty(n, dp, unit) { return (+n || 0).toLocaleString('en-NZ', { minimumFractionDigits: 0, maximumFractionDigits: dp == null ? 1 : dp }) + (unit ? ' ' + unit : ''); }
+export const money = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(+n || 0)).toLocaleString('en-NZ');
+export const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '')); return isFinite(n) ? n : 0; };
+// "RFI 99 - Building B doors - hinged centre doors plan 20.12.26.png"
+export function fileName(sheet, ext, extra) {
+  const d = /^(\d{4})-(\d\d)-(\d\d)/.exec(sheet.date || ''), dt = d ? `${d[3]}.${d[2]}.${d[1].slice(2)}` : '';
+  const clean = s => String(s || '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+  const head = [clean(sheet.ref), clean(sheet.title) || 'Markup', clean(extra)].filter(Boolean).join(' - ');
+  return (head + (sheet.rev ? ' Rev ' + clean(sheet.rev) : '') + (dt ? ' ' + dt : '')).trim() + '.' + ext;
+}
+
+/* ---------- line types and quantities ---------- */
+export const KINDS = { len: 'Length', area: 'Area', count: 'Count' };
+export const unitOf = t => t.unit || (t.kind === 'area' ? 'm²' : t.kind === 'count' ? 'No.' : 'm');
+export const SYMBOLS = { gate: 'Gate', egress: 'Egress gate', reader: 'Card reader', bollard: 'Bollard', cctv: 'CCTV camera', north: 'North arrow' };
+// the starting list for a new sheet: colours and styles only. Rates are left blank for the user to enter.
+export const starterTypes = () => [
+  { id: 't-fence', name: 'New security fence', kind: 'len', col: '#d92d20', w: 3, dash: false, counted: true, rate: 0 },
+  { id: 't-tie', name: 'Tie-in fence', kind: 'len', col: '#f79009', w: 3, dash: false, counted: true, rate: 0 },
+  { id: 't-others', name: 'Fence by others', kind: 'len', col: '#667085', w: 2, dash: true, counted: false, rate: 0 },
+  { id: 't-wall', name: 'Existing wall', kind: 'len', col: '#1570ef', w: 3, dash: false, counted: false, rate: 0 },
+  { id: 't-area', name: 'Area', kind: 'area', col: '#12b76a', w: 2, dash: false, counted: true, rate: 0 },
+  { id: 't-gate', name: 'Gate', kind: 'count', sym: 'gate', col: '#d92d20', counted: true, rate: 0 },
+  { id: 't-egress', name: 'Egress gate', kind: 'count', sym: 'egress', col: '#12b76a', counted: true, rate: 0 },
+  { id: 't-reader', name: 'Card reader', kind: 'count', sym: 'reader', col: '#7a5af8', counted: true, rate: 0 },
+  { id: 't-bollard', name: 'Bollard', kind: 'count', sym: 'bollard', col: '#344054', counted: true, rate: 0 },
+  { id: 't-cctv', name: 'CCTV camera', kind: 'count', sym: 'cctv', col: '#0e7090', counted: true, rate: 0 }
+];
+// the measured size of one object in real units (metres, square metres or a count of one); null when the scale is not set
+export function qtyOf(o, type, mPerPx) {
+  if (!type) return null;
+  if (type.kind === 'count') return o.t === 'sym' || o.t === 'cam' ? 1 : null;
+  if (o.t !== 'line') return null; if (!(mPerPx > 0)) return null;
+  if (type.kind === 'area') return o.pts.length > 2 ? polyArea(o.pts) * mPerPx * mPerPx : 0;
+  return polyLen(o.pts, o.closed) * mPerPx;
+}
+// The schedule: one row per line type in use, then the extra lines typed in by hand, then the percentage add-ons.
+// Types marked "not counted" still list their quantity but carry no amount and stay out of the totals.
+export function schedule(sheet) {
+  const dp = sheet.dec == null ? 1 : sheet.dec, m = (sheet.scale || {}).mPerPx || 0, rows = [];
+  (sheet.types || []).forEach(t => {
+    const mine = (sheet.objs || []).filter(o => o.type === t.id && (o.t === 'line' || o.t === 'sym' || o.t === 'cam')); if (!mine.length) return;
+    const parts = mine.map(o => qtyOf(o, t, m)), known = parts.every(q => q != null);
+    const qty = known ? round(parts.reduce((a, b) => a + round(b, t.kind === 'count' ? 0 : dp), 0), dp) : null;   // each run is rounded as it is labelled, so the total matches the labels on the sheet
+    const counted = t.counted !== false, rate = num(t.rate);
+    rows.push({ id: t.id, name: t.name, kind: t.kind, unit: unitOf(t), n: mine.length, qty, rate, counted, amount: counted && qty != null ? qty * rate : 0, col: t.col, w: t.w, dash: !!t.dash, sym: t.sym || '', parts: known ? parts.map(q => round(q, t.kind === 'count' ? 0 : dp)) : [],
+      runs: known && t.kind === 'len' ? mine.map(o => segLens(o.closed && o.pts.length > 2 ? [...o.pts, o.pts[0]] : o.pts).map(d => round(d * m, dp))) : [] });
+  });
+  const extras = (sheet.extras || []).filter(x => x && (x.desc || num(x.qty) || num(x.rate))).map(x => ({ desc: x.desc || '', unit: x.unit || '', qty: num(x.qty), rate: num(x.rate), amount: num(x.qty) * num(x.rate) }));
+  const sub = rows.reduce((a, r) => a + r.amount, 0) + extras.reduce((a, r) => a + r.amount, 0);
+  const addons = (sheet.addons || []).filter(a => a && (a.name || num(a.pct))).map(a => ({ name: a.name || '', pct: num(a.pct), amount: sub * num(a.pct) / 100 }));
+  return { rows, extras, sub, addons, total: sub + addons.reduce((a, r) => a + r.amount, 0), scaled: m > 0, dp };
+}
+// "19 + 10 + 108 + 10" for one run; each run in brackets when there are several
+export const runsText = runs => runs.length === 1 ? runs[0].join(' + ') : runs.map(r => r.length > 1 ? '(' + r.join(' + ') + ')' : String(r[0])).join(' + ');
+// the schedule as rows for a spreadsheet
+export function scheduleRows(sheet, withCost) {
+  const s = schedule(sheet), out = [[sheet.ref || '', sheet.title || ''], []], H = ['Item', 'Quantity', 'Unit', 'Runs'].concat(withCost ? ['Rate', 'Amount'] : []).concat(['Note']); out.push(H);
+  s.rows.forEach(r => out.push([r.name, r.qty == null ? '' : r.qty, r.unit, r.kind === 'len' ? runsText(r.runs) : ''].concat(withCost ? [r.counted ? r.rate : '', r.counted ? round(r.amount, 2) : ''] : []).concat([r.counted ? (r.qty == null ? 'Scale not set' : '') : 'Not counted'])));
+  s.extras.forEach(r => out.push([r.desc, r.qty, r.unit, ''].concat(withCost ? [r.rate, round(r.amount, 2)] : []).concat([''])));
+  if (withCost) { out.push(['Subtotal', '', '', '', '', round(s.sub, 2), '']); s.addons.forEach(a => out.push([a.name + ' (' + a.pct + '%)', '', '', '', '', round(a.amount, 2), ''])); out.push(['Total', '', '', '', '', round(s.total, 2), '']); }
+  return out;
+}
+
+/* ---------- saving: the database cannot hold a list inside a list, so points are flattened on the way in and rebuilt on the way out ---------- */
+const flat = pts => pts.reduce((a, p) => (a.push(round(p[0], 1), round(p[1], 1)), a), []);
+const pairs = f => { const o = []; for (let i = 0; i + 1 < (f || []).length; i += 2) o.push([f[i], f[i + 1]]); return o; };
+export function pack(sheet) {
+  const s = JSON.parse(JSON.stringify(sheet));
+  s.layers = (s.layers || []).map(l => { const { _img, ...r } = l; return { ...r, clips: (l.clips || []).map(c => ({ p: flat(c) })) }; });
+  s.objs = (s.objs || []).map(o => o.pts ? { ...o, pts: flat(o.pts) } : o);
+  return s;
+}
+export function unpack(doc) {
+  const s = JSON.parse(JSON.stringify(doc || {}));
+  s.layers = (s.layers || []).map(l => layerDefaults({ ...l, clips: (l.clips || []).map(c => pairs(c.p)) }));
+  s.objs = (s.objs || []).map(o => o.pts ? { ...o, pts: pairs(o.pts) } : o);
+  s.types = s.types && s.types.length ? s.types : starterTypes(); s.extras = s.extras || []; s.addons = s.addons || []; s.scale = s.scale || {};
+  return s;
+}

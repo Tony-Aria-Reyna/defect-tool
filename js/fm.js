@@ -11,6 +11,7 @@ import * as AI from './docai.js';
 import * as Act from './actions.js';
 import * as Ctr from './contract.js';
 import * as D3 from './decide.js';
+import * as Mk from './markup.js';
 import * as SF from './sitefind.js';
 import * as Sub from './submit.js';
 import * as CS from './cschedule.js';
@@ -27,7 +28,7 @@ const UNITS = { weeks: 'week', months: 'month', years: 'year' };
 let X = {}, unsubs = [], cur = 'defects';
 const F = { q: '', sys: '', st: '', type: '', cat: '', win: '90', resp: '' };
 export function init(ctx) { X = ctx; CS.init({ getBytes: ctx.getBytes, addFreq, uploadAs: (f, m) => uploadAs(f, m), render: () => cur === 'comp' && comp() }); Pack.init({ fm, getBytes: ctx.getBytes, addFreq, warrantyExpiry, freqText, SYSTEMS, registerBlob, icsBlob }); document.querySelectorAll('#modbar button').forEach(b => b.onclick = () => setModule(b.dataset.m)); wireSheet(); wireUploads();
-  Guide.init({ getBytes: ctx.getBytes, modal, closeModal, askDiscard });
+  Guide.init({ getBytes: ctx.getBytes, modal, closeModal, askDiscard }); Mk.init({ getBytes: ctx.getBytes });
   Sub.init({ getBytes: ctx.getBytes, SYSTEMS, DOC_TYPES, render: () => { if (cur === 'assets' || cur === 'dash') render(); } });
   DV.init({ subBox: Sub.boxHtml, subWire: Sub.wireBox, getBytes: ctx.getBytes, openAsset: id => { setModule('assets'); const a = fm().assets.find(x => x.id === id); if (a) editAsset(a); }, openTask: id => { setModule('maint'); const t = fm().tasks.find(x => x.id === id); if (t) editTask(t); } }); }
 const fm = () => S.fm || (S.fm = { assets: [], docs: [], tasks: [], systems: [], guide: [], actions: [] });
@@ -42,7 +43,7 @@ export function start(pid) {
   watched.forEach(c => unsubs.push(S.store.watchColl(pid, c, l => { if (c === 'docs') { parts.docs = l; mergeDocs(); } else fm()[c] = l; arrived(c); if (cur !== 'defects') render(); }, e => { console.warn(c, e); arrived(c); })));
   if (canRestricted() && NEED.docs.some(mayUse)) unsubs.push(S.store.watchColl(pid, 'rdocs', l => { parts.rdocs = l; RIDS = new Set(l.map(d => d.id)); mergeDocs(); if (cur !== 'defects') render(); }, e => console.warn('rdocs', e)));
   // the contract administrator's section: admins only (the rules refuse everyone else)
-  if (can.realAdmin()) unsubs.push(S.store.watchColl(pid, 'contract', l => { fm().contract = l; if (cur === 'contract') render(); }, e => console.warn('contract', e)));
+  if (can.realAdmin()) unsubs.push(S.store.watchColl(pid, 'contract', l => { fm().contract = l; if (cur === 'contract' || cur === 'markup') render(); }, e => console.warn('contract', e)));
   // the client decision page: admins publish and record, the client's team answers (the rules refuse everyone else)
   if (can.realAdmin() || (S.role === 'client' && D3.isOn())) unsubs.push(S.store.watchColl(pid, 'decide', l => { fm().decide = l; if (['decide', 'dash', 'contract'].includes(cur)) render(); }, e => console.warn('decide', e)));
   // the site finder, for new-development projects: admins and editors only (the rules refuse everyone else)
@@ -50,7 +51,7 @@ export function start(pid) {
   const first = [...document.querySelectorAll('#modbar button')].find(b => !b.hidden);
   setModule(can.client() && mayUse('dash') ? 'dash' : mayUse('defects') || !first ? 'defects' : first.dataset.m);
 }
-const useMod = m => m === 'contract' ? can.admin() : m === 'sites' ? SF.isOn(S.project) && can.edit() && !S.viewAs : m === 'decide' ? D3.isOn() && (can.admin() || can.client()) : mayUse(m === 'actions' ? 'comp' : m);
+const useMod = m => m === 'contract' || m === 'markup' ? can.admin() : m === 'sites' ? SF.isOn(S.project) && can.edit() && !S.viewAs : m === 'decide' ? D3.isOn() && (can.admin() || can.client()) : mayUse(m === 'actions' ? 'comp' : m);
 export function stop() { unsubs.forEach(u => u && u()); unsubs = []; }
 export function goTo(m, q) { Object.assign(F, { q: q || '', sys: '', st: '', type: '', cat: '' }); if (m === 'maint') F.win = 'all'; setModule(m); }
 export function setModule(m) {
@@ -59,7 +60,7 @@ export function setModule(m) {
   cur = m; document.querySelectorAll('#modbar button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   $('scrWork').classList.toggle('fm', m !== 'defects'); if (m === 'defects') { X.render && X.render(); return; } render();
 }
-function render() { ({ dash, assets, maint, comp, docs, contacts: contactsView, guide: Guide.view, actions: Act.view, contract: Ctr.view, sites: SF.view, decide: D3.view })[cur]?.(); }
+function render() { ({ dash, assets, maint, comp, docs, contacts: contactsView, guide: Guide.view, actions: Act.view, contract: Ctr.view, sites: SF.view, decide: D3.view, markup: Mk.view })[cur]?.(); }
 
 /* ---------------------------------------------------------------- dates and helpers */
 // a date as YYYY-MM-DD in local time (toISOString would give the UTC date, a day early in New Zealand)

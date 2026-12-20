@@ -1,0 +1,49 @@
+// Markup tool: the sums behind lengths, areas, line-up and the cost schedule. Run with: node test/mkcore.test.mjs
+import assert from 'node:assert/strict';
+import * as K from '../js/mkcore.js';
+let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
+const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} is not within ${e} of ${b}`);
+
+t('lengths and areas', () => { near(K.polyLen([[0, 0], [3, 4], [3, 10]]), 11); near(K.polyLen([[0, 0], [4, 0], [4, 3]], true), 12); near(K.polyArea([[0, 0], [10, 0], [10, 5], [0, 5]]), 50); assert.deepEqual(K.segLens([[0, 0], [3, 4], [3, 10]]), [5, 6]); });
+t('point tests', () => { near(K.segDist([5, 5], [0, 0], [10, 0]), 5); near(K.segDist([-3, 4], [0, 0], [10, 0]), 5); assert.ok(K.inPoly([5, 2], [[0, 0], [10, 0], [10, 5], [0, 5]])); assert.ok(!K.inPoly([11, 2], [[0, 0], [10, 0], [10, 5], [0, 5]])); });
+t('Shift locks a line to 45 degrees', () => { const p = K.lock45([0, 0], [10, 1]); near(p[1], 0); near(p[0], Math.hypot(10, 1)); const q = K.lock45([0, 0], [7, 6]); near(q[0], q[1]); });
+t('a layer maps to the sheet and back', () => { const l = { tx: 40, ty: -15, s: 1.7, rot: .6 }, p = [120, 77], q = K.toLayer(l, K.toSheet(l, p)); near(q[0], p[0], 1e-9); near(q[1], p[1], 1e-9); });
+t('turning about a fixed point keeps that point and lands the dragged point', () => {
+  const l = { tx: 10, ty: 20, s: 1.3, rot: .2, w: 800, h: 600 }, a = [100, 80], b = [640, 500], pivot = K.toSheet(l, a), from = K.toSheet(l, b), to = [900, 300], n2 = K.turnAbout(l, pivot, from, to);
+  const pa = K.toSheet(n2, a), pb = K.toSheet(n2, b); near(pa[0], pivot[0], 1e-9); near(pa[1], pivot[1], 1e-9); near(pb[0], to[0], 1e-9); near(pb[1], to[1], 1e-9);
+});
+t('matching two points lands both', () => { const n2 = K.matchTwo({ w: 800, h: 1200 }, [255, 920], [165, 200], [560, 510], [2000, 330]), p = K.toSheet(n2, [255, 920]), q = K.toSheet(n2, [165, 200]); near(p[0], 560, 1e-9); near(p[1], 510, 1e-9); near(q[0], 2000, 1e-9); near(q[1], 330, 1e-9); });
+t('scale from two points and from a ratio', () => {
+  near(K.scaleFromPoints([200, 150], [380, 150], 9), 0.05); assert.equal(K.scaleFromPoints([0, 0], [0, 0], 9), 0);
+  near(K.scaleFromRatio(500, 841 / 4400), 500 * 841 / 4400 / 1000); near(K.ratioOf(K.scaleFromRatio(200, .2), .2), 200);
+  assert.equal(K.niceBar(0.05, 190), 10); assert.equal(K.niceBar(0.5, 100), 50); assert.equal(K.niceBar(0, 100), 0);
+});
+t('file names follow the pattern', () => {
+  assert.equal(K.fileName({ ref: 'RFI 99', title: 'Building B doors - hinged centre doors plan', date: '2026-12-20' }, 'png'), 'RFI 99 - Building B doors - hinged centre doors plan 20.12.26.png');
+  assert.equal(K.fileName({ ref: '', title: 'Fence: measure/off', rev: 'B', date: '2026-01-05' }, 'pdf'), 'Fence measureoff Rev B 05.01.26.pdf'); assert.equal(K.fileName({}, 'pdf'), 'Markup.pdf');
+});
+const sheet = () => ({ scale: { mPerPx: 0.05 }, dec: 0, types: K.starterTypes().map(x => x.id === 't-fence' ? { ...x, rate: 450 } : x.id === 't-tie' ? { ...x, rate: 300 } : x.id === 't-gate' ? { ...x, rate: 2500 } : x),
+  objs: [{ id: 'a', t: 'line', type: 't-fence', pts: [[0, 0], [0, 380], [200, 380], [2360, 380], [2360, 580]] },   // 19 + 10 + 108 + 10 = 147 m
+    { id: 'b', t: 'line', type: 't-tie', pts: [[0, 0], [360, 0]] }, { id: 'c', t: 'line', type: 't-others', pts: [[0, 0], [1000, 0]] },
+    { id: 'd', t: 'sym', type: 't-gate', sym: 'gate', x: 1, y: 1 }, { id: 'e', t: 'sym', type: 't-gate', sym: 'gate', x: 5, y: 5 }, { id: 'f', t: 'cam', type: 't-cctv', x: 0, y: 0 }, { id: 'g', t: 'text', x: 0, y: 0, text: 'x' }],
+  extras: [{ desc: 'Mobilisation', qty: 1, unit: 'No.', rate: 1500 }, {}], addons: [{ name: 'P&G', pct: 10 }] });
+t('the schedule measures, prices and totals', () => {
+  const s = K.schedule(sheet()), r = Object.fromEntries(s.rows.map(x => [x.id, x]));
+  assert.equal(r['t-fence'].qty, 147); assert.deepEqual(r['t-fence'].runs, [[19, 10, 108, 10]]); assert.equal(r['t-fence'].amount, 147 * 450);
+  assert.equal(r['t-tie'].qty, 18); assert.equal(r['t-gate'].qty, 2); assert.equal(r['t-gate'].amount, 5000); assert.equal(r['t-cctv'].qty, 1);
+  assert.equal(r['t-others'].qty, 50); assert.equal(r['t-others'].amount, 0); assert.equal(r['t-others'].counted, false);   // shown, never priced
+  assert.equal(s.rows.length, 5); assert.equal(s.extras.length, 1);
+  const sub = 147 * 450 + 18 * 300 + 5000 + 1500; assert.equal(s.sub, sub); assert.equal(s.addons[0].amount, sub * .1); near(s.total, sub * 1.1, 1e-6);
+});
+t('no scale: counts still work, lengths wait', () => { const sh = sheet(); sh.scale = {}; const s = K.schedule(sh), r = Object.fromEntries(s.rows.map(x => [x.id, x])); assert.equal(r['t-fence'].qty, null); assert.equal(r['t-fence'].amount, 0); assert.equal(r['t-gate'].qty, 2); assert.equal(s.scaled, false); });
+t('each run is rounded as labelled, so the total matches the sheet', () => { const sh = sheet(); sh.dec = 0; sh.objs = [{ id: 'a', t: 'line', type: 't-fence', pts: [[0, 0], [209, 0]] }, { id: 'b', t: 'line', type: 't-fence', pts: [[0, 0], [209, 0]] }]; assert.equal(K.schedule(sh).rows[0].qty, 20); });   // 10.45 m twice: 10 + 10, not 21
+t('areas', () => { const sh = sheet(); sh.objs = [{ id: 'a', t: 'line', type: 't-area', pts: [[0, 0], [720, 0], [720, 360], [0, 360]] }]; const r = K.schedule(sh).rows[0]; assert.equal(r.qty, 648); assert.equal(r.unit, 'm²'); });
+t('spreadsheet rows', () => { const R = K.scheduleRows({ ...sheet(), ref: 'RFI 99', title: 'Fence' }, true); assert.deepEqual(R[2], ['Item', 'Quantity', 'Unit', 'Runs', 'Rate', 'Amount', 'Note']); assert.deepEqual(R[3], ['New security fence', 147, 'm', '19 + 10 + 108 + 10', 450, 66150, '']); assert.equal(R[R.length - 1][0], 'Total'); const Q = K.scheduleRows(sheet(), false); assert.equal(Q[2].length, 5); assert.ok(!Q.some(r => r[0] === 'Total')); assert.ok(!JSON.stringify(Q).includes('450')); });
+t('saving flattens points and opening rebuilds them', () => {
+  const sh = { ...sheet(), layers: [{ id: 'L1', name: 'Site', w: 100, h: 50, url: 'u', path: 'p', clips: [[[1, 2], [3, 4], [5, 6]], [[7, 8], [9, 10], [11, 12]]] }] }, p = K.pack(sh);
+  const nested = v => Array.isArray(v) ? v.some(x => Array.isArray(x)) || v.some(nested) : v && typeof v === 'object' ? Object.values(v).some(nested) : false;
+  assert.ok(!nested(p), 'nothing saved holds a list inside a list'); assert.deepEqual(p.layers[0].clips[1], { p: [7, 8, 9, 10, 11, 12] }); assert.equal(p.layers[0].url, 'u');
+  const u = K.unpack(p); assert.deepEqual(u.layers[0].clips, sh.layers[0].clips); assert.deepEqual(u.objs[0].pts, sh.objs[0].pts); assert.equal(K.schedule(u).total, K.schedule(sh).total);
+  const e = K.unpack({}); assert.ok(e.types.length > 5); assert.deepEqual(e.objs, []);
+});
+console.log(`\n${n} checks passed`);
