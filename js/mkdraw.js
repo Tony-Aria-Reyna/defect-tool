@@ -2,6 +2,7 @@
 // The caller sets the canvas transform so one unit is one sheet pixel. Sizes (line weights, text) are in "u": a unit tied to the
 // size of the base sheet, so a markup looks the same whether the drawing was loaded as a small or a large image.
 import * as K from './mkcore.js';
+import * as D from './mkdwg.js';
 
 export const unit = sheet => { const b = (sheet.layers || [])[0]; return (b ? Math.max(1, Math.max(b.w, b.h) / 1000) : 1) * (sheet.size || 1); };
 export const typeOf = (sheet, o) => (sheet.types || []).find(t => t.id === o.type);
@@ -11,16 +12,16 @@ const norm = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0
 
 /* ---------- plan layers ---------- */
 export function layerPath(ctx, l) { ctx.beginPath(); (l.clips || []).forEach(c => { c.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); }); }
+// o: {whole: id of the layer being lined up (its cropped-off part shows faintly), hair: width of CAD line work, minText: smallest CAD text worth drawing}
 export function drawLayers(ctx, sheet, imgs, o = {}) {
   (sheet.layers || []).forEach((l, i) => {
-    const im = imgs[l.id]; if (!im || l.vis === false) return;
-    ctx.save(); ctx.translate(l.tx || 0, l.ty || 0); ctx.rotate(l.rot || 0); ctx.scale(l.s || 1, l.s || 1);
-    const whole = o.whole === l.id;                           // while a layer is being lined up or cropped, the cropped-off part shows faintly
-    if (whole && (l.clips || []).length) { ctx.globalAlpha = .22 * (l.op == null ? 1 : l.op); ctx.drawImage(im, 0, 0, l.w, l.h); }
+    const im = imgs[l.id]; if (!im || l.vis === false) return; const op = l.op == null ? 1 : l.op, k = l.s || 1;
+    ctx.save(); ctx.translate(l.tx || 0, l.ty || 0); ctx.rotate(l.rot || 0); ctx.scale(k, k);
+    const put = a => { if (im.vec) D.paint(ctx, im, { dl: l.dl, hair: (o.hair || 1) / k, minText: (o.minText || 0) / k, alpha: a, paper: i === 0 }); else { ctx.globalAlpha = a; ctx.drawImage(im, 0, 0, l.w, l.h); } };
+    if (o.whole === l.id && (l.clips || []).length) put(.22 * op);
     if ((l.clips || []).length) { layerPath(ctx, l); ctx.clip(); }
-    ctx.globalAlpha = o.whole === l.id && o.opacity != null ? o.opacity : (l.op == null ? 1 : l.op);
-    if (i > 0 && l.blend !== false) ctx.globalCompositeOperation = 'multiply';   // white paper on an overlaid drawing lets the sheet below show through
-    ctx.drawImage(im, 0, 0, l.w, l.h); ctx.restore();
+    if (i > 0 && l.blend !== false && !im.vec) ctx.globalCompositeOperation = 'multiply';   // white paper on an overlaid drawing lets the sheet below show through
+    put(op); ctx.restore();
   });
 }
 
@@ -189,7 +190,7 @@ export function page(canvas, sheet, imgs, o = {}) {
   const A = [M, M, W - 2 * M - (hasLeg ? legW + 3 * mm : 0), H - 2 * M - stripH - 2 * mm];       // the drawing area
   const b = o.view || extent(sheet, u, ctx), pad = o.view ? 0 : 12 * u, bw = b[2] - b[0] + 2 * pad, bh = b[3] - b[1] + 2 * pad, k = Math.min(A[2] / bw, A[3] / bh);
   ctx.save(); ctx.beginPath(); ctx.rect(A[0], A[1], A[2], A[3]); ctx.clip(); ctx.translate(A[0] + (A[2] - bw * k) / 2, A[1] + (A[3] - bh * k) / 2); ctx.scale(k, k); ctx.translate(-(b[0] - pad), -(b[1] - pad));
-  ctx.imageSmoothingQuality = 'high'; drawLayers(ctx, sheet, imgs); drawObjs(ctx, sheet, imgs, u, {}); ctx.restore();
+  ctx.imageSmoothingQuality = 'high'; drawLayers(ctx, sheet, imgs, { hair: .16 * mm / k, minText: .9 * mm / k }); drawObjs(ctx, sheet, imgs, u, {}); ctx.restore();
   ctx.strokeStyle = '#011C35'; ctx.lineWidth = .35 * mm; ctx.strokeRect(A[0], A[1], A[2], A[3]);
   if (hasLeg) {
     const x = W - M - legW, y = M, h = A[3]; ctx.strokeRect(x, y, legW, h); ctx.fillStyle = '#011C35'; ctx.fillRect(x, y, legW, 8 * mm); ctx.fillStyle = '#fff'; ctx.font = `bold ${3.6 * mm}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(o.withCost ? 'LEGEND AND COST' : 'LEGEND', x + 3 * mm, y + 4.2 * mm);

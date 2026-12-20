@@ -5,6 +5,7 @@ import { S, can } from './state.js';
 import * as Nav from './nav.js';
 import * as K from './mkcore.js';
 import * as G from './mkdraw.js';
+import * as D from './mkdwg.js';
 import { $, esc, uid, todayISO, nzDate, toast, modal, closeModal, busy, confirmBox, loadScript, deliver, isMobile } from './util.js';
 
 const COLL = 'contract', KIND = 'markup', DEF_ID = 'markup-types';
@@ -20,7 +21,7 @@ export function view() {
   const el = $('fmView'), L = sheets();
   el.innerHTML = `<div class="fbar"><h2>Markup</h2><span class="sp" style="flex:1"></span><button class="btn2 go" id="muNew">+ New markup</button></div>
     <p class="muted small">Mark up drawings and photos for RFIs, emails and PCG reports. Stack plans and line them up, set the scale, measure and price as you go, add cameras, symbols and enlarged callouts, then export an A3 page. Only project admins see this section, because sheets can carry rates.</p>
-    ${L.length ? `<div class="mu-list">${L.map(s => { const sc = K.schedule(K.unpack(s)), n = (s.objs || []).length; return `<div class="mu-card" data-id="${esc(s.id)}"><div class="mu-th">${s.thumb ? `<img src="${esc(s.thumb)}" alt="">` : '<span>✎</span>'}</div><div class="b"><b>${esc([s.ref, s.title].filter(Boolean).join(' - ') || 'Untitled markup')}</b><div class="muted small">${s.rev ? 'Rev ' + esc(s.rev) + ' · ' : ''}${nzDate(s.date)} · ${(s.layers || []).length} layer${(s.layers || []).length === 1 ? '' : 's'} · ${n} item${n === 1 ? '' : 's'}${sc.total ? ' · ' + K.money(sc.total) : ''}</div></div><div class="mu-acts"><button class="btn2 sm" data-dup="${esc(s.id)}">Copy</button><button class="btn2 sm" data-del="${esc(s.id)}">Delete</button></div></div>`; }).join('')}</div>` : '<div class="empty2"><b>No markups yet.</b> Start one from a drawing (PDF or image) or a site photo.</div>'}`;
+    ${L.length ? `<div class="mu-list">${L.map(s => { const sc = K.schedule(K.unpack(s)), n = (s.objs || []).length; return `<div class="mu-card" data-id="${esc(s.id)}"><div class="mu-th">${s.thumb ? `<img src="${esc(s.thumb)}" alt="">` : '<span>✎</span>'}</div><div class="b"><b>${esc([s.ref, s.title].filter(Boolean).join(' - ') || 'Untitled markup')}</b><div class="muted small">${s.rev ? 'Rev ' + esc(s.rev) + ' · ' : ''}${nzDate(s.date)} · ${(s.layers || []).length} layer${(s.layers || []).length === 1 ? '' : 's'} · ${n} item${n === 1 ? '' : 's'}${sc.total ? ' · ' + K.money(sc.total) : ''}</div></div><div class="mu-acts"><button class="btn2 sm" data-dup="${esc(s.id)}">Copy</button><button class="btn2 sm" data-del="${esc(s.id)}">Delete</button></div></div>`; }).join('')}</div>` : '<div class="empty2"><b>No markups yet.</b> Start one from a drawing (PDF, DWG, DXF or image) or a site photo.</div>'}`;
   $('muNew').onclick = () => newSheet();
   el.querySelectorAll('.mu-card').forEach(c => c.onclick = e => { if (e.target.closest('button')) return; openSheet(all().find(x => x.id === c.dataset.id)); });
   el.querySelectorAll('[data-dup]').forEach(b => b.onclick = async () => { const s = all().find(x => x.id === b.dataset.dup); if (!s) return; const n = { ...JSON.parse(JSON.stringify(s)), id: uid(), title: (s.title || 'Markup') + ' (copy)', date: todayISO(), updated: new Date().toISOString() }; await S.store.saveItem(S.project.id, COLL, n); toast('Copied. The copy shares the same drawing files.'); });
@@ -44,14 +45,21 @@ function newSheet() {
 async function openSheet(doc) { if (doc) await openEditor(K.unpack(doc)); }
 
 /* ================================================================ files in: PDF pages, images and photos ================================================================ */
-function pickFile(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept || 'application/pdf,image/*'; i.onchange = () => res(i.files[0] || null); i.addEventListener('cancel', () => res(null)); i.click(); }); }
+function pickFile(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept || 'application/pdf,image/*,.dwg,.dxf'; i.onchange = () => res(i.files[0] || null); i.addEventListener('cancel', () => res(null)); i.click(); }); }
 let pdfjs = null;
 async function pdfLib() { if (!pdfjs) { pdfjs = await import('../lib/pdfjs/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdfjs/pdf.worker.min.mjs', import.meta.url).href; } return pdfjs; }
 const MAXPX = () => isMobile() ? 3000 : 4400;
 const canvasBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
+// A CAD file (DWG or DXF) becomes line work at real size
+async function readCad(file) {
+  const b = busy('Reading the CAD drawing… the first one takes a little longer');
+  try { await new Promise(r => setTimeout(r, 30)); const flat = D.flatten(await D.readFile(file)); return D.build(D.toVec(flat, MAXPX())); }
+  catch (e) { console.warn('cad', e); toast('That CAD file could not be read (' + (e.message || e) + '). Ask for a DWG saved as AutoCAD 2018 or earlier, a DXF, or a PDF.', 9000); return null; } finally { b.done(); }
+}
 // A file becomes one picture: {blob, w, h, mm (millimetres of paper per pixel, when a PDF tells us), name}
 async function fileToPicture(file) {
   const name = file.name.replace(/\.[a-z0-9]+$/i, '');
+  if (D.isCad(file)) { const vec = await readCad(file); if (!vec) return null; const c = D.raster(vec, D.startStates(vec).map(x => ({ ...x, m: x.m === 2 ? 0 : x.m })), MAXPX()); return { blob: await canvasBlob(c, 'image/png'), w: c.width, h: c.height, mm: vec.mmPerPx * vec.w / c.width, name }; }
   if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
     const b = busy('Opening the PDF…'); let doc; try { doc = await (await pdfLib()).getDocument({ data: await file.arrayBuffer() }).promise; } catch (e) { b.done(); toast('That PDF could not be opened: ' + e.message, 6000); return null; }
     b.done(); const n = doc.numPages > 1 ? await pickPage(doc) : 1; if (!n) return null;
@@ -84,10 +92,28 @@ function upload(path, blob, onUrl) {
   ED.uploads++; setSaved();
   S.store.putFile(path, blob, true).then(url => { onUrl(url); }).catch(e => { console.warn('markup upload', e); toast('A drawing file has not uploaded yet (' + (e.message || e) + '). Keep this page open and it will try again when you next save.', 7000); if (ED) (ED.failed = ED.failed || []).push({ path, blob, onUrl }); }).finally(() => { if (!ED) return; ED.uploads--; saveSoon(200); setSaved(); });
 }
+async function storedVec(l) { const get = async u => D.build(D.decode(await X.getBytes(u))); try { return await get(l.url || ''); } catch (e) { const f = l.path && S.store.freshUrl ? await S.store.freshUrl(l.path) : ''; if (!f) throw e; return await get(f); } }
+function addScaleBar() { const s = ED.sheet, base = s.layers[0] || {}; if (!s.objs.some(o => o.t === 'bar')) { const u = G.unit(s); s.objs.push({ id: 'o' + uid(), t: 'bar', x: 24 * u, y: (base.h || 700) - 30 * u }); } }
+async function addCadLayer(file) {
+  const vec = await readCad(file); if (!vec || !ED) return; const sh = ED.sheet, first = !sh.layers.length; mark();
+  const l = K.layerDefaults({ id: 'L' + uid(), name: file.name.replace(/\.[a-z0-9]+$/i, ''), kind: 'dwg', w: vec.w, h: vec.h, geo: { q: vec.q, x0: vec.x0, y1: vec.y1, mm: vec.mmPerPx }, dl: D.startStates(vec) });
+  ED.imgs[l.id] = vec; sh.layers.push(l); let placed = '';
+  if (first) { sh.scale = { mPerPx: vec.mmPerPx / 1000, note: 'true size, from the CAD file' }; addScaleBar(); fit(); }
+  else { const b = sh.layers[0], m = (sh.scale || {}).mPerPx, same = b.kind === 'dwg' && b.geo && Math.abs(b.geo.mm * b.geo.q - l.geo.mm * l.geo.q) < 1e-9, sp = same ? D.sharedPlace(b.geo, l.geo) : null;
+    const over = sp && sp.tx < b.w && sp.ty < b.h && sp.tx + l.w * sp.s > 0 && sp.ty + l.h * sp.s > 0;   // drawings from one model share coordinates: it drops straight into place
+    if (over) { Object.assign(l, sp); placed = 'same'; }
+    else { const k = m ? (vec.mmPerPx / 1000) / m : Math.min(b.w / l.w, b.h / l.h); l.s = k; l.tx = (b.w - l.w * k) / 2; l.ty = (b.h - l.h * k) / 2; placed = m ? 'scaled' : ''; } }
+  const path = `projects/${S.project.id}/plans/markup/${sh.id}/${l.id}.bin`; l.path = path; upload(path, new Blob([D.encode(vec)], { type: 'application/octet-stream' }), url => { l.url = url; });
+  if (first && !sh.thumb) makeThumb(); changed(); setSide('layers');
+  if (first) toast('CAD drawing loaded at true size, so the scale is already set. Switch drawing layers on and off under Layers.', 7000);
+  else if (placed === 'same') toast('Placed by its own coordinates: it shares them with the base drawing, so no lining up is needed. Check it sits right.', 7000);
+  else { startLineup(l.id); if (placed === 'scaled') toast('Sized to the sheet\'s scale. Now move and turn it into place.', 6000); }
+}
 async function addLayerFromFile(file) {
+  if (D.isCad(file)) return addCadLayer(file);
   const pic = await fileToPicture(file); if (!pic || !ED) return; const sh = ED.sheet, first = !sh.layers.length; mark();
   const l = K.layerDefaults({ id: 'L' + uid(), name: pic.name, w: pic.w, h: pic.h, mm: pic.mm || 0 });
-  if (!first) { const b = sh.layers[0], k = Math.min(b.w / l.w, b.h / l.h); l.s = k; l.tx = (b.w - l.w * k) / 2; l.ty = (b.h - l.h * k) / 2; l.op = .6; }   // a new overlay starts fitted over the base sheet, part see-through
+  if (!first) { const b = sh.layers[0], m0 = (sh.scale || {}).mPerPx, k = pic.mm && m0 && D.isCad(file) ? (pic.mm / 1000) / m0 : Math.min(b.w / l.w, b.h / l.h); l.s = k; l.tx = (b.w - l.w * k) / 2; l.ty = (b.h - l.h * k) / 2; l.op = .6; }   // a new overlay starts fitted over the base sheet, part see-through
   ED.imgs[l.id] = await blobImage(pic.blob); sh.layers.push(l);
   const ext = /png/.test(pic.blob.type) ? 'png' : 'jpg', path = `projects/${S.project.id}/plans/markup/${sh.id}/${l.id}.${ext}`; l.path = path;
   upload(path, pic.blob, url => { l.url = url; });
@@ -95,13 +121,13 @@ async function addLayerFromFile(file) {
   if (first) { fit(); if (!sh.thumb) makeThumb(); } changed(); setSide('layers');
   if (!first) startLineup(l.id);
 }
-function makeThumb() { try { const b = ED.sheet.layers[0], im = ED.imgs[b.id], c = document.createElement('canvas'), k = 150 / Math.max(b.w, b.h); c.width = Math.round(b.w * k); c.height = Math.round(b.h * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ED.sheet.thumb = c.toDataURL('image/jpeg', .6); } catch (e) {} }
+function makeThumb() { try { const b = ED.sheet.layers[0], im = ED.imgs[b.id]; if (im.vec) { ED.sheet.thumb = D.raster(im, b.dl, 150).toDataURL('image/jpeg', .7); return; } const c = document.createElement('canvas'), k = 150 / Math.max(b.w, b.h); c.width = Math.round(b.w * k); c.height = Math.round(b.h * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ED.sheet.thumb = c.toDataURL('image/jpeg', .6); } catch (e) {} }
 
 /* ================================================================ the editor ================================================================ */
 const TOOLS = [['select', '↖', 'Select', 'Select and move'], ['scale', '📐', 'Scale', 'Set the scale'], ['measure', '📏', 'Measure', 'Measure a run or an area'], ['symbol', '⛝', 'Symbol', 'Place a symbol'], ['camera', '📹', 'CCTV', 'Place a CCTV camera'], ['callout', '🔍', 'Callout', 'Callout with an enlarged detail'], null,
   ['text', 'T', 'Text', 'Text'], ['arrow', '↗', 'Arrow', 'Arrow'], ['rect', '▭', 'Box', 'Rectangle'], ['ell', '◯', 'Circle', 'Circle or ellipse'], ['cloud', '☁', 'Cloud', 'Revision cloud'], ['pen', '✎', 'Pen', 'Freehand pen'], ['hl', '▮', 'Highlight', 'Highlight']];
 const COLS = ['#d92d20', '#f79009', '#12b76a', '#1570ef', '#7a5af8', '#18232f', '#667085', '#fdb022'];
-const HINT = { select: 'Click an item to select it. Drag to move it, or drag empty space to move around. Scroll to zoom.', scale: 'Click two points a known distance apart, for example two grid lines.', measure: 'Click along the run. Double-click (or press Enter) to finish. Hold Shift for straight and 45° lines.', symbol: 'Click to place. Keep clicking to place more.', camera: 'Click to place a camera, then drag to aim it.', callout: 'Drag a box around the spot on the plan. You then choose the drawing or photo to enlarge.', text: 'Click where the text should start.', arrow: 'Drag from the tail to the point.', rect: 'Drag a box.', ell: 'Drag a circle or ellipse.', cloud: 'Drag a box: it is drawn as a revision cloud.', pen: 'Draw freehand.', hl: 'Drag over the part to highlight.' };
+const HINT = { select: 'Click an item to select it. Drag to move it, or drag empty space to move around. Scroll to zoom.', scale: 'Click two points a known distance apart, for example two grid lines.', measure: 'Click along the run. Double-click (or press Enter) to finish. Hold Shift for straight and 45° lines. Points snap to corners; hold Alt to stop that.', symbol: 'Click to place. Keep clicking to place more.', camera: 'Click to place a camera, then drag to aim it.', callout: 'Drag a box around the spot on the plan. You then choose the drawing or photo to enlarge.', text: 'Click where the text should start.', arrow: 'Drag from the tail to the point.', rect: 'Drag a box.', ell: 'Drag a circle or ellipse.', cloud: 'Drag a box: it is drawn as a revision cloud.', pen: 'Draw freehand.', hl: 'Drag over the part to highlight.' };
 
 async function openEditor(sheet) {
   if (ED) closeEditor(true);
@@ -123,12 +149,12 @@ async function openEditor(sheet) {
   ED.key = e => onKey(e); ED.keyup = e => { if (e.code === 'Space') { ED.space = false; cursor(); } }; addEventListener('keydown', ED.key); addEventListener('keyup', ED.keyup);
   ED.vis = () => { if (document.visibilityState === 'hidden' && ED && ED.dirty) { clearTimeout(ED.saveT); saveNow(); } }; document.addEventListener('visibilitychange', ED.vis);
   head(); setTool('select'); setSide('layers'); size(); setSaved();
-  if (sheet.layers.length) { const b = busy('Opening the drawing…'); try { await Promise.all(sheet.layers.map(async l => { try { ED.imgs[l.id] = await storedImage(l.url || '', l.path); } catch (e) { console.warn('layer', l.name, e); toast(`"${l.name}" could not be loaded. Check the connection and reopen.`, 6000); } })); await Promise.all(sheet.objs.filter(o => o.t === 'callout' && o.inset && (o.inset.url || o.inset.path)).map(async o => { try { ED.imgs[o.id] = await storedImage(o.inset.url || '', o.inset.path); } catch (e) {} })); } finally { b.done(); } fit(); }
+  if (sheet.layers.length) { const b = busy('Opening the drawing…'); try { await Promise.all(sheet.layers.map(async l => { try { ED.imgs[l.id] = l.kind === 'dwg' ? await storedVec(l) : await storedImage(l.url || '', l.path); } catch (e) { console.warn('layer', l.name, e); toast(`"${l.name}" could not be loaded. Check the connection and reopen.`, 6000); } })); await Promise.all(sheet.objs.filter(o => o.t === 'callout' && o.inset && (o.inset.url || o.inset.path)).map(async o => { try { ED.imgs[o.id] = await storedImage(o.inset.url || '', o.inset.path); } catch (e) {} })); } finally { b.done(); } fit(); }
   draw();
 }
 function closeEditor(fromBack) {
   if (!ED) return; clearTimeout(ED.saveT); if (ED.dirty) saveNow();
-  removeEventListener('keydown', ED.key); removeEventListener('keyup', ED.keyup); document.removeEventListener('visibilitychange', ED.vis); ED.ro.disconnect(); ED.el.remove(); Object.values(ED.imgs).forEach(im => { try { URL.revokeObjectURL(im.src); } catch (e) {} });
+  removeEventListener('keydown', ED.key); removeEventListener('keyup', ED.keyup); document.removeEventListener('visibilitychange', ED.vis); ED.ro.disconnect(); ED.el.remove(); Object.values(ED.imgs).forEach(im => { try { if (im.src) URL.revokeObjectURL(im.src); } catch (e) {} });
   ED = null; if (!fromBack) Nav.closed('markup'); view();
 }
 function head() { const s = ED.sheet; $('muTitle').textContent = ([s.ref, s.title].filter(Boolean).join(' - ') || 'Untitled markup') + (s.rev ? ' · Rev ' + s.rev : '') + ' ✎'; const m = (s.scale || {}).mPerPx; $('muScale').textContent = m ? 'Scale set' + (s.scale.note ? ': ' + s.scale.note : '') : 'Scale: not set'; $('muScale').classList.toggle('warn', !m); $('muUndo').disabled = !ED.undo.length; $('muRedo').disabled = !ED.redo.length; }
@@ -159,12 +185,13 @@ let raf = 0; function draw() { if (!ED || raf) return; raf = requestAnimationFra
 function paint() {
   const { ctx, cv, sheet, view: v, dpr } = ED, u = G.unit(sheet), px = 1 / v.k; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#e9edf1'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(dpr * v.k, 0, 0, dpr * v.k, dpr * v.x, dpr * v.y); ctx.imageSmoothingQuality = 'high';
-  const M = ED.mode; G.drawLayers(ctx, sheet, ED.imgs, M && M.layer ? { whole: M.layer } : {});
+  const M = ED.mode; G.drawLayers(ctx, sheet, ED.imgs, { whole: M && M.layer ? M.layer : null, hair: 1.05 * px, minText: 5 * px });
   G.drawObjs(ctx, sheet, ED.imgs, u, {});
   const d = ED.draft; if (d && d.obj) G.drawObj(ctx, d.obj, sheet, ED.imgs, u, {});
   if (d && d.pts && d.pts.length) {   // a run being drawn, or a crop outline, with the rubber band to the cursor
     const pts = d.hover ? [...d.pts, d.hover] : d.pts, col = d.col || '#d92d20'; ctx.strokeStyle = col; ctx.lineWidth = 2 * px; ctx.setLineDash(d.crop ? [6 * px, 4 * px] : []); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); if (d.close && pts.length > 2) ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
     d.pts.forEach(p => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], 4 * px, 0, 7); ctx.fill(); ctx.stroke(); });
+    if (d.snapped && d.hover) { ctx.strokeStyle = '#12b76a'; ctx.lineWidth = 2 * px; ctx.strokeRect(d.hover[0] - 6 * px, d.hover[1] - 6 * px, 12 * px, 12 * px); ctx.strokeStyle = col; }
     const m = (sheet.scale || {}).mPerPx; if (m && !d.crop && pts.length > 1) { const dp = sheet.dec == null ? 1 : sheet.dec, last = K.dist(pts[pts.length - 2], pts[pts.length - 1]) * m, tot = d.area ? K.polyArea(pts) * m * m : K.polyLen(pts) * m, h = pts[pts.length - 1]; ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); const sx = h[0] * v.k + v.x, sy = h[1] * v.k + v.y; G.tag(ctx, d.area ? `${K.fmtQty(tot, dp, 'm²')}` : `${K.fmtQty(last, dp, 'm')}${d.pts.length > 1 ? ' · total ' + K.fmtQty(tot, dp, 'm') : ''}`, sx + 14, sy - 22, 1, col, { size: 12 }); ctx.restore(); }
     if (d.scale && pts.length > 1) { ctx.fillStyle = col; G.arrowHead(ctx, pts[1], pts[0], 10 * px); G.arrowHead(ctx, pts[0], pts[1], 10 * px); }
   }
@@ -184,7 +211,7 @@ function cursor() { ED.cv.style.cursor = ED.space ? 'grab' : ED.mode ? (ED.mode.
 
 /* ---------- tools ---------- */
 function setTool(t) {
-  if (ED.mode) endMode(); finishDraft(true); ED.tool = t; ED.el.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  if (ED.mode) endMode(); finishDraft(true); ED.tool = t; ED.trace = false; ED.el.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   if (t === 'measure' && !(ED.sheet.scale || {}).mPerPx) toast('Set the scale first so lengths read in metres. You can still draw now and set it after.', 5000);
   hint(HINT[t]); cursor(); optsBar(); draw();
 }
@@ -194,7 +221,7 @@ const camType = () => { let t = ED.sheet.types.find(x => x.sym === 'cctv'); if (
 function optsBar() {
   const el = $('muOpts'), t = ED.tool, c = ED.cur; let h = '';
   const sw = () => `<span class="mu-sw">${COLS.map(x => `<button data-col="${x}" class="${x === c.col ? 'on' : ''}" style="background:${x}"></button>`).join('')}</span><label>Weight <select id="moW">${[1.5, 2.5, 4, 6].map(w => `<option value="${w}" ${w == c.w ? 'selected' : ''}>${{ 1.5: 'Fine', 2.5: 'Medium', 4: 'Heavy', 6: 'Extra heavy' }[w]}</option>`).join('')}</select></label>`;
-  if (t === 'measure') { const T = curType('len'); h = `<label>Line type <select id="moType">${typesOf('len').map(x => `<option value="${x.id}" ${T && x.id === T.id ? 'selected' : ''}>${esc(x.name)} (${x.kind === 'area' ? 'area' : 'length'})</option>`).join('')}</select></label><button class="btn2 sm" id="moNewT">+ New line type</button>${ED.draft && ED.draft.pts ? '<button class="btn2 sm go" id="moDone">Finish this run</button>' : ''}`; }
+  if (t === 'measure') { const T = curType('len'); h = `<label>Line type <select id="moType">${typesOf('len').map(x => `<option value="${x.id}" ${T && x.id === T.id ? 'selected' : ''}>${esc(x.name)} (${x.kind === 'area' ? 'area' : 'length'})</option>`).join('')}</select></label><button class="btn2 sm" id="moNewT">+ New line type</button>${cadLayers().length && !(ED.draft && ED.draft.pts) ? `<button class="btn2 sm${ED.trace ? ' go' : ''}" id="moTrace" title="Click a line on the CAD drawing and it is measured end to end">${ED.trace ? 'Click a line on the drawing…' : '⌇ Trace a drawn line'}</button>` : ''}${ED.draft && ED.draft.pts ? '<button class="btn2 sm go" id="moDone">Finish this run</button>' : ''}`; }
   else if (t === 'symbol') { const T = curType('count'); h = `<label>Symbol <select id="moSym">${typesOf('count').map(x => `<option value="${x.id}" ${T && x.id === T.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="north" ${c.count === 'north' ? 'selected' : ''}>North arrow</option></select></label><button class="btn2 sm" id="moNewS">+ New symbol type</button>`; }
   else if (t === 'camera') h = `<label>Angle of view <input type="number" id="moFov" min="10" max="360" step="5" value="${c.fov}" style="width:64px">°</label><label>Range <input type="number" id="moRange" min="1" step="1" value="${c.range}" style="width:64px"> m</label><span class="muted small">New cameras start with these. Select a camera to change it.</span>`;
   else if (t === 'callout') h = `<label>Mark the spot with a <select id="moShape"><option value="rect" ${c.shape === 'rect' ? 'selected' : ''}>box</option><option value="circ" ${c.shape === 'circ' ? 'selected' : ''}>circle</option></select></label>${sw()}`;
@@ -204,10 +231,20 @@ function optsBar() {
   const on = (id, ev, fn) => { if ($(id)) $(id)[ev] = fn; };
   on('moW', 'onchange', () => c.w = +$('moW').value); on('moType', 'onchange', () => { c.len = $('moType').value; if (ED.draft && ED.draft.pts) { const T = curType('len'); ED.draft.col = T.col; ED.draft.area = T.kind === 'area'; ED.draft.close = ED.draft.area; draw(); } });
   on('moSym', 'onchange', () => c.count = $('moSym').value); on('moFov', 'onchange', () => c.fov = Math.max(10, Math.min(360, +$('moFov').value || 90))); on('moRange', 'onchange', () => c.range = Math.max(1, +$('moRange').value || 15)); on('moShape', 'onchange', () => c.shape = $('moShape').value);
-  on('moNewT', 'onclick', () => editType(null, 'len')); on('moNewS', 'onclick', () => editType(null, 'count')); on('moDone', 'onclick', () => finishDraft());
+  on('moNewT', 'onclick', () => editType(null, 'len')); on('moNewS', 'onclick', () => editType(null, 'count')); on('moDone', 'onclick', () => finishDraft()); on('moTrace', 'onclick', () => { ED.trace = !ED.trace; optsBar(); hint(ED.trace ? 'Click a line on the CAD drawing. It is followed to its ends and measured.' : HINT.measure); });
 }
 // snap to the corners of runs already drawn, so adjoining fence runs meet exactly
-function snap(p) { const tol = 9 / ED.view.k; let best = null, bd = tol; ED.sheet.objs.forEach(o => { if (o.t !== 'line') return; o.pts.forEach(q => { const d = K.dist(p, q); if (d < bd) { bd = d; best = q; } }); }); return best ? [best[0], best[1]] : p; }
+function snap(p) { const tol = 9 / ED.view.k; let best = null, bd = tol; ED.sheet.objs.forEach(o => { if (o.t !== 'line') return; o.pts.forEach(q => { const d = K.dist(p, q); if (d < bd) { bd = d; best = q; } }); });
+  if (!best) cadLayers().forEach(l => { const q = D.snapPoint(ED.imgs[l.id], l.dl, K.toLayer(l, p), tol / (l.s || 1)); if (!q) return; const w = K.toSheet(l, q), d = K.dist(p, w); if (d < bd) { bd = d; best = w; } });   // then the real corners of a CAD drawing
+  ED.snapped = !!best; return best ? [best[0], best[1]] : p; }
+const cadLayers = () => ED.sheet.layers.filter(l => l.kind === 'dwg' && l.vis !== false && ED.imgs[l.id] && ED.imgs[l.id].vec);
+// Measure > Trace a drawn line: one click on a line in a CAD drawing follows it to its ends and adds it as a run
+function traceRun(p) {
+  const T = curType('len'); if (!T) return toast('Add a line type first'); const tol = 8 / ED.view.k;
+  for (const l of [...cadLayers()].reverse()) { const r = D.traceAt(ED.imgs[l.id], l.dl, K.toLayer(l, p), tol / (l.s || 1)); if (!r || r.pts.length < 2) continue; const pts = r.pts.map(q => K.toSheet(l, q)), closed = pts.length > 3 && K.dist(pts[0], pts[pts.length - 1]) < 1e-3; if (closed) pts.pop();
+    ED.trace = false; mark(); ED.sheet.objs.push({ id: 'o' + uid(), t: 'line', type: T.id, pts, closed: closed && T.kind !== 'area' }); changed(); optsBar(); hint(HINT.measure); toast(`Traced from the drawing layer "${r.layer}". Drag a corner to adjust it, or undo.`, 5000); return; }
+  toast('No drawn line there. Click directly on a line of the CAD drawing.');
+}
 function finishDraft(cancel) {
   const d = ED.draft; if (!d) return; ED.draft = null;
   if (!cancel && d.pts && !d.crop && !d.scale) { const T = curType('len'), min = T && T.kind === 'area' ? 3 : 2; if (T && d.pts.length >= min) { mark(); const o = { id: 'o' + uid(), t: 'line', type: T.id, pts: d.pts }; ED.sheet.objs.push(o); changed(); } }
@@ -238,8 +275,9 @@ function down(e) {
     if (hitO) { if (ED.sel !== hitO.id) { ED.sel = hitO.id; ED.side = 'sel'; side(); draw(); } ED.drag = { k: 'move', o: hitO, p0: p, last: p, moved: false }; return; }
     if (ED.sel) { ED.sel = null; side(); draw(); } ED.drag = { k: 'pan', c: [e.clientX, e.clientY], v: { ...ED.view } }; return;
   }
+  if (t === 'measure' && ED.trace) return traceRun(p);
   if (t === 'measure' || t === 'scale') {
-    let q = t === 'measure' ? snap(p) : p; const d = ED.draft && ED.draft.pts ? ED.draft : null; if (d && e.shiftKey) q = K.lock45(d.pts[d.pts.length - 1], q);
+    let q = t === 'measure' && !e.altKey ? snap(p) : p; const d = ED.draft && ED.draft.pts ? ED.draft : null; if (d && e.shiftKey) q = K.lock45(d.pts[d.pts.length - 1], q);
     if (!d) { const T = t === 'measure' ? curType('len') : null; if (t === 'measure' && !T) return toast('Add a line type first (Quantities and cost)'); ED.draft = { pts: [q], hover: q, col: T ? T.col : '#7a5af8', area: !!T && T.kind === 'area', close: !!T && T.kind === 'area', scale: t === 'scale' }; optsBar(); }
     else { if (K.dist(d.pts[d.pts.length - 1], q) < 3 / ED.view.k) { if (t === 'measure') finishDraft(); return; } d.pts.push(q); if (t === 'scale' && d.pts.length === 2) { const pts = d.pts; ED.draft = null; scaleDialog(pts); } }
     draw(); return;
@@ -255,7 +293,7 @@ function move(e) {
   if (!ED) return; if (ED.ptrs.has(e.pointerId)) ED.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   if (ED.pinch && ED.ptrs.size >= 2) { const P = [...ED.ptrs.values()], d = K.dist(P[0], P[1]), c = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2], r = ED.cv.getBoundingClientRect(); ED.view.x += c[0] - ED.pinch.c[0]; ED.view.y += c[1] - ED.pinch.c[1]; zoomAt(c[0] - r.left, c[1] - r.top, d / (ED.pinch.d || d)); ED.pinch = { d, c }; return; }
   const p = evS(e), D = ED.drag, d = ED.draft, u = G.unit(ED.sheet);
-  if (d && d.pts && !D) { let q = d.crop || d.scale ? p : snap(p); if (e.shiftKey) q = K.lock45(d.pts[d.pts.length - 1], q); d.hover = q; draw(); return; }
+  if (d && d.pts && !D) { ED.snapped = false; let q = d.crop || d.scale || e.altKey ? p : snap(p); d.snapped = ED.snapped; if (e.shiftKey) q = K.lock45(d.pts[d.pts.length - 1], q); d.hover = q; draw(); return; }
   if (!D) return;
   if (D.k === 'pan') { ED.view.x = D.v.x + e.clientX - D.c[0]; ED.view.y = D.v.y + e.clientY - D.c[1]; draw(); return; }
   if (D.k === 'lmove' || D.k === 'lturn') return moveLineup(p, D);
@@ -320,7 +358,7 @@ function scaleDialog(pts) {
         <div class="act"><button class="btn2 go" id="scROk">Set the scale</button></div></div>
       <div class="act"><button class="btn2" id="scNo">Close</button></div>`}`);
   $('scNo').onclick = () => { closeModal(); draw(); };
-  const done = (mPerPx, note) => { if (!(mPerPx > 0)) return toast('Enter a number greater than zero'); mark(); s.scale = { mPerPx, note }; if (!s.objs.some(o => o.t === 'bar')) { const u = G.unit(s); s.objs.push({ id: 'o' + uid(), t: 'bar', x: 24 * u, y: (base.h || 700) - 30 * u }); } closeModal(); setTool(ED.tool === 'scale' ? 'select' : ED.tool); changed(); toast('Scale set. A scale bar has been added: drag it where you want it.'); };
+  const done = (mPerPx, note) => { if (!(mPerPx > 0)) return toast('Enter a number greater than zero'); mark(); s.scale = { mPerPx, note }; addScaleBar(); closeModal(); setTool(ED.tool === 'scale' ? 'select' : ED.tool); changed(); toast('Scale set. A scale bar has been added: drag it where you want it.'); };
   if (pts) { $('scD').oninput = () => { if (/mm/i.test($('scD').value)) $('scU').value = '0.001'; }; $('scOk').onclick = () => { const d = K.num($('scD').value) * +$('scU').value; done(K.scaleFromPoints(pts[0], pts[1], d), `${K.fmtQty(d, 3)} m between two points`); }; $('scD').onkeydown = e => { if (e.key === 'Enter') $('scOk').click(); }; setTimeout(() => $('scD') && $('scD').focus(), 60); return; }
   $('scPick').onclick = () => { closeModal(); setTool('scale'); };
   $('scRatio').onclick = () => { $('scR').hidden = false; $('scN').focus(); };
@@ -328,7 +366,7 @@ function scaleDialog(pts) {
 }
 
 /* ================================================================ plan layers: line up and crop ================================================================ */
-function startLineup(id) { finishDraft(true); ED.tool = 'select'; ED.el.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', false)); ED.sel = null; ED.mode = { layer: id, pivot: null, sub: null, pair: null }; const l = layerBy(id); if (l && (l.op == null || l.op > .85) && ED.sheet.layers.indexOf(l) > 0) l.op = .6; optsBar(); cursor(); setSide('layers'); hint('Drag the drawing to move it. Scroll to zoom. Hold Space (or use two fingers) to move around the sheet.'); draw(); }
+function startLineup(id) { finishDraft(true); ED.tool = 'select'; ED.el.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', false)); ED.sel = null; ED.mode = { layer: id, pivot: null, sub: null, pair: null }; const l = layerBy(id); if (l && l.kind !== 'dwg' && (l.op == null || l.op > .85) && ED.sheet.layers.indexOf(l) > 0) l.op = .6; optsBar(); cursor(); setSide('layers'); hint('Drag the drawing to move it. Scroll to zoom. Hold Space (or use two fingers) to move around the sheet.'); draw(); }
 function endMode() { if (!ED.mode) return; finishDraft(true); ED.mode = null; ED.el.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === ED.tool)); hint(HINT[ED.tool]); cursor(); side(); draw(); }
 function downLineup(e, p) {
   const M = ED.mode, l = layerBy(M.layer); if (!l) return;
@@ -348,7 +386,7 @@ function lineupPanel() {
     <div class="mu-row"><button class="btn2" id="luPivot">${M.sub === 'pivot' ? 'Click the point…' : M.pivot ? '📌 Move the fixed point' : '📌 Set a fixed point'}</button>${M.pivot ? '<button class="btn2" id="luUnpin">Remove the fixed point</button>' : ''}</div>
     <div class="mu-row"><button class="btn2" id="luMatch" title="Click a point on this drawing, then the same point on the sheet underneath; then a second pair">${M.sub === 'match' ? 'Picking points… (Esc to stop)' : '⌖ Or match two points'}</button><button class="btn2" id="luReset" title="Put this drawing back to fitted over the base sheet">Reset</button></div>
     <label class="mu-row">See-through <input type="range" id="luOp" min="0.15" max="1" step="0.05" value="${l.op == null ? 1 : l.op}"></label>
-    <label class="mu-row chk"><input type="checkbox" id="luBlend" ${l.blend !== false ? 'checked' : ''}> Treat white paper as clear, so the sheet underneath shows through</label>`}
+    ${l.kind === 'dwg' ? '' : `<label class="mu-row chk"><input type="checkbox" id="luBlend" ${l.blend !== false ? 'checked' : ''}> Treat white paper as clear, so the sheet underneath shows through</label>`}`}
     <h4>Crop the drawing</h4><p class="muted small">Keep only the parts inside outlines you trace. Trace as many outlines as you need to pick out items scattered across the page.${(l.clips || []).length ? ` <b>${l.clips.length} outline${l.clips.length === 1 ? '' : 's'} so far.</b>` : ''}</p>
     <div class="mu-row"><button class="btn2" id="luCrop">${M.sub === 'crop' ? 'Click round the part to keep…' : '✂ Trace a new outline'}</button>${(l.clips || []).length ? '<button class="btn2" id="luUncrop">Remove the crop</button>' : ''}</div>
     <div class="mu-row"><button class="btn2 go" id="luDone">✓ Done lining up</button></div>`;
@@ -375,7 +413,7 @@ function sideLayers() {
   const el = $('muPane'), L = ED.sheet.layers;
   el.innerHTML = `<p class="muted small">Stack plans on the base sheet (a site plan, then a CCTV plan, and so on). Line each one up, then crop it to show only what matters.</p>
     ${[...L].reverse().map(l => { const i = L.indexOf(l); return `<div class="mu-layer" data-id="${l.id}"><div class="mu-row"><label class="chk" title="Show or hide"><input type="checkbox" data-vis ${l.vis !== false ? 'checked' : ''}></label><b class="mu-lname" data-name title="Rename">${esc(l.name)}</b>${i === 0 ? '<span class="st st-info">Base sheet</span>' : ''}</div>
-      <div class="mu-row"><input type="range" data-op min="0.1" max="1" step="0.05" value="${l.op == null ? 1 : l.op}" title="See-through"><button class="btn2 sm" data-line>${i === 0 ? '✂ Crop' : 'Line up and crop'}</button>${i > 0 ? `<button class="btn2 sm" data-up title="Bring forward" ${i === L.length - 1 ? 'disabled' : ''}>▲</button><button class="btn2 sm" data-dn title="Send back" ${i === 1 ? 'disabled' : ''}>▼</button><button class="btn2 sm" data-rm title="Remove this layer">✕</button>` : ''}</div></div>`; }).join('')}
+      <div class="mu-row"><input type="range" data-op min="0.1" max="1" step="0.05" value="${l.op == null ? 1 : l.op}" title="See-through"><button class="btn2 sm" data-line>${i === 0 ? '✂ Crop' : 'Line up and crop'}</button>${i > 0 ? `<button class="btn2 sm" data-up title="Bring forward" ${i === L.length - 1 ? 'disabled' : ''}>▲</button><button class="btn2 sm" data-dn title="Send back" ${i === 1 ? 'disabled' : ''}>▼</button><button class="btn2 sm" data-rm title="Remove this layer">✕</button>` : ''}</div>${l.kind === 'dwg' && ED.imgs[l.id] ? dlHtml(l) : ''}</div>`; }).join('')}
     <div class="mu-row"><button class="btn2 go" id="lyAdd">+ Add a plan or photo</button></div>`;
   $('lyAdd').onclick = async () => { const f = await pickFile(); if (f) addLayerFromFile(f); };
   el.querySelectorAll('.mu-layer').forEach(row => { const l = layerBy(row.dataset.id), q = s => row.querySelector(s);
@@ -385,8 +423,17 @@ function sideLayers() {
     q('[data-name]').onclick = () => { const n = prompt('Layer name', l.name); if (n && n.trim()) { mark(); l.name = n.trim(); changed(); } };
     if (q('[data-up]')) q('[data-up]').onclick = () => { const i = L.indexOf(l); mark(); L.splice(i, 1); L.splice(i + 1, 0, l); changed(); };
     if (q('[data-dn]')) q('[data-dn]').onclick = () => { const i = L.indexOf(l); mark(); L.splice(i, 1); L.splice(i - 1, 0, l); changed(); };
+    if (l.kind === 'dwg') dlWire(row, l);
     if (q('[data-rm]')) q('[data-rm]').onclick = async () => { if (!(await confirmBox(`Remove the layer "${l.name}" from this markup?`, 'Remove'))) return; mark(); ED.sheet.layers = L.filter(x => x !== l); changed(); }; });
 }
+// the drawing layers inside a CAD file: each can be shown, shown faintly or hidden
+function dlHtml(l) { const dl = l.dl || [], on = dl.filter(x => x.m === 1).length, faint = dl.filter(x => x.m === 2).length;
+  return `<details class="mu-dl" ${ED.dlOpen === l.id ? 'open' : ''}><summary>Drawing layers: ${on} shown${faint ? ', ' + faint + ' faint' : ''}, ${dl.length - on - faint} hidden</summary><div class="mu-row"><button class="btn2 sm" data-all="1">All on</button><button class="btn2 sm" data-all="c">Clutter faint</button><button class="btn2 sm" data-all="0">All off</button></div>
+    ${dl.map((x, i) => `<div class="mu-dlr" data-i="${i}"><span title="${esc(x.n)}">${esc(x.n)}</span><span class="seg">${[[1, 'Show'], [2, 'Faint'], [0, 'Hide']].map(o => `<button data-m="${o[0]}" class="${x.m === o[0] ? 'on' : ''}">${o[1]}</button>`).join('')}</span></div>`).join('')}</details>`; }
+function dlWire(row, l) { const d = row.querySelector('.mu-dl'); if (!d) return; d.ontoggle = () => { ED.dlOpen = d.open ? l.id : (ED.dlOpen === l.id ? null : ED.dlOpen); };
+  const keep = () => { const st = $('muPane').scrollTop; changed(); $('muPane').scrollTop = st; };
+  d.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { mark(); const v = b.dataset.all; l.dl.forEach(x => x.m = v === 'c' ? (D.FAINT.test(x.n) ? 2 : x.m || 1) : +v); keep(); });
+  d.querySelectorAll('.mu-dlr').forEach(r => r.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mark(); l.dl[+r.dataset.i].m = +b.dataset.m; keep(); })); }
 const swatchHtml = t => t.kind === 'count' ? `<i class="mu-dot" style="background:${t.col}"></i>` : `<i class="mu-ln" style="border-top:${Math.max(2, t.w || 3)}px ${t.dash ? 'dashed' : 'solid'} ${t.col}"></i>`;
 function sideQty() {
   const el = $('muPane'), s = ED.sheet, sc = K.schedule(s), byId = Object.fromEntries(sc.rows.map(r => [r.id, r]));
