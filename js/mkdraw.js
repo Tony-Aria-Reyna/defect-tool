@@ -66,6 +66,10 @@ export function textBox(ctx, o, u) { const fs = (o.size || 14) * u; ctx.save(); 
 // the point on a box's edge nearest to where a leader line should leave it
 const edgePoint = (r, p) => { const cx = r[0] + r[2] / 2, cy = r[1] + r[3] / 2, dx = p[0] - cx, dy = p[1] - cy; if (!dx && !dy) return [cx, cy]; const k = Math.min(Math.abs(dx) > 1e-9 ? r[2] / 2 / Math.abs(dx) : 1e9, Math.abs(dy) > 1e-9 ? r[3] / 2 / Math.abs(dy) : 1e9); return [cx + dx * k, cy + dy * k]; };
 export const insetLabelH = (o, u) => o.label ? 20 * u : 0;
+// A callout's mark on the plan (the dashed box or circle) can be turned to sit square with a building drawn at an angle.
+export const markGeom = o => { const [x, y, w, h] = norm(o.a, o.b); return { cx: x + w / 2, cy: y + h / 2, w, h, rot: o.mrot || 0 }; };
+export const markLocal = (g, p) => { const c = Math.cos(g.rot), s = Math.sin(g.rot), dx = p[0] - g.cx, dy = p[1] - g.cy; return [c * dx + s * dy, -s * dx + c * dy]; };
+export const markWorld = (g, q) => { const c = Math.cos(g.rot), s = Math.sin(g.rot); return [g.cx + c * q[0] - s * q[1], g.cy + s * q[0] + c * q[1]]; };
 // A callout's detail picture can be turned inside its frame. The frame is the upright box round the turned picture.
 // the size the picture itself is drawn at, given its frame and turn
 export function insetDrawn(I, im) { const c = Math.abs(Math.cos(I.rot || 0)), s = Math.abs(Math.sin(I.rot || 0)), ar = (im.naturalHeight || im.height) / (im.naturalWidth || im.width), dw = I.w / (c + ar * s); return [dw, dw * ar]; }
@@ -116,10 +120,12 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
     ctx.strokeStyle = o.col || '#d92d20'; ctx.lineWidth = (o.w || 2.5) * u; ctx.beginPath(); o.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
   } else if (o.t === 'callout') {
     const col = o.col || '#d92d20', [x, y, w, h] = norm(o.a, o.b), I = o.inset, lw = 2.2 * u; ctx.strokeStyle = col; ctx.lineWidth = lw;
-    if (I) { const lh = insetLabelH(o, u), box = [I.x, I.y, I.w, I.h + lh], from = o.shape === 'circ' ? (() => { const cx = x + w / 2, cy = y + h / 2, tx = box[0] + box[2] / 2 - cx, ty = box[1] + box[3] / 2 - cy, k = 1 / Math.hypot(tx / (w / 2 || 1), ty / (h / 2 || 1)); return [cx + tx * k, cy + ty * k]; })() : edgePoint([x, y, w, h], [box[0] + box[2] / 2, box[1] + box[3] / 2]), to = edgePoint(box, [x + w / 2, y + h / 2]);
+    const g = markGeom(o);
+    if (I) { const lh = insetLabelH(o, u), box = [I.x, I.y, I.w, I.h + lh], d = markLocal(g, [box[0] + box[2] / 2, box[1] + box[3] / 2]);   // the leader leaves the mark's edge on the side facing the detail
+      const fl = o.shape === 'circ' ? (() => { const k = 1 / (Math.hypot(d[0] / (w / 2 || 1), d[1] / (h / 2 || 1)) || 1); return [d[0] * k, d[1] * k]; })() : edgePoint([-w / 2, -h / 2, w, h], d), from = markWorld(g, fl), to = edgePoint(box, [g.cx, g.cy]);
       ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(to[0], to[1]); ctx.stroke(); }
-    ctx.setLineDash([lw * 3, lw * 2]); if (o.shape === 'circ') { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 7); ctx.stroke(); } else ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
-    if (o.tag) tag(ctx, o.tag, x + w / 2, y - 11 * u, u, col, { size: 10, fill: col, ink: '#fff', border: false });
+    ctx.save(); ctx.translate(g.cx, g.cy); ctx.rotate(g.rot); ctx.setLineDash([lw * 3, lw * 2]); if (o.shape === 'circ') { ctx.beginPath(); ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, 7); ctx.stroke(); } else ctx.strokeRect(-w / 2, -h / 2, w, h); ctx.restore(); ctx.setLineDash([]);
+    if (o.tag) { const t = markWorld(g, [0, -h / 2 - 11 * u]); tag(ctx, o.tag, t[0], t[1], u, col, { size: 10, fill: col, ink: '#fff', border: false }); }
     if (I) { const im = imgs[o.id], lh = insetLabelH(o, u); ctx.fillStyle = '#fff'; ctx.fillRect(I.x, I.y, I.w, I.h + lh);
       if (im && I.rot) { const [dw, dh] = insetDrawn(I, im); ctx.save(); ctx.beginPath(); ctx.rect(I.x, I.y, I.w, I.h); ctx.clip(); ctx.translate(I.x + I.w / 2, I.y + I.h / 2); ctx.rotate(I.rot); ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh); ctx.restore(); }
       else if (im) ctx.drawImage(im, I.x, I.y, I.w, I.h); else { ctx.fillStyle = '#eef1f4'; ctx.fillRect(I.x, I.y, I.w, I.h); }
@@ -141,6 +147,7 @@ export function bounds(o, sheet, u, ctx) {
   else if (o.t === 'bar') { const m = (sheet.scale || {}).mPerPx || 0, px = m ? K.niceBar(m, 190 * u) / m : 100 * u; P = [[o.x - 8 * u, o.y - 16 * u], [o.x + px + 26 * u, o.y + 14 * u]]; }
   else if (o.t === 'cam') { const r = 14 * u; P = [[o.x - r, o.y - r], [o.x + r, o.y + r]]; }
   else { const r = (o.size || 11) * u * 1.6; P = [[o.x - r, o.y - r], [o.x + r, o.y + r]]; }
+  if (o.t === 'callout') { const g = markGeom(o); P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(k => markWorld(g, [k[0] * g.w / 2, k[1] * g.h / 2])); }
   if (o.t === 'callout' && o.inset) { const I = o.inset; P.push([I.x, I.y], [I.x + I.w, I.y + I.h + insetLabelH(o, u)]); }
   const xs = P.map(p => p[0]), ys = P.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
@@ -152,13 +159,14 @@ export function hit(o, p, tol, sheet, u, ctx) {
   if (o.t === 'arrow') return K.segDist(p, o.a, o.b) <= tol + (o.w || 2.5) * u;
   if (o.t === 'hl') { const r = norm(o.a, o.b); return inBox(p, r, tol); }
   if (o.t === 'rect' || o.t === 'cloud' || o.t === 'ell') { const r = norm(o.a, o.b); if (o.fill) return inBox(p, r, tol); const t2 = tol + 4 * u; return inBox(p, r, t2) && !inBox(p, [r[0] + t2, r[1] + t2, r[2] - 2 * t2, r[3] - 2 * t2], 0); }
-  if (o.t === 'callout') { const r = norm(o.a, o.b), t2 = tol + 4 * u, I = o.inset; if (I && inBox(p, [I.x, I.y, I.w, I.h + insetLabelH(o, u)], tol)) return true; return inBox(p, r, t2) && !inBox(p, [r[0] + t2, r[1] + t2, r[2] - 2 * t2, r[3] - 2 * t2], 0); }
+  if (o.t === 'callout') { const g = markGeom(o), q = markLocal(g, p), r = [-g.w / 2, -g.h / 2, g.w, g.h], t2 = tol + 4 * u, I = o.inset; if (I && inBox(p, [I.x, I.y, I.w, I.h + insetLabelH(o, u)], tol)) return true; return inBox(q, r, t2) && !inBox(q, [r[0] + t2, r[1] + t2, r[2] - 2 * t2, r[3] - 2 * t2], 0); }
   const b = bounds(o, sheet, u, ctx); return p[0] >= b[0] - tol && p[0] <= b[2] + tol && p[1] >= b[1] - tol && p[1] <= b[3] + tol;
 }
 // the grab points of a selected object: {k: which, p: where}
 export function handles(o, sheet, u) {
   const H = [];
   if (o.t === 'line') { o.pts.forEach((p, i) => H.push({ k: 'v' + i, p })); const T = typeOf(sheet, o); if (!(T && T.kind === 'area') && o.pts.length > 1) { const a = totalAt(o, u); H.push({ k: 'lo', p: [a[0], a[1] - 15 * u], round: true }); } }
+  else if (o.t === 'callout') { const g = markGeom(o), c = (sx, sy) => markWorld(g, [sx * g.w / 2, sy * g.h / 2]); H.push({ k: 'a', p: c(-1, -1) }, { k: 'b', p: c(1, 1) }, { k: 'ab', p: c(-1, 1) }, { k: 'ba', p: c(1, -1) }, { k: 'mr', p: markWorld(g, [0, -g.h / 2 - 34 * u]), round: true }); }
   else if (o.a) { H.push({ k: 'a', p: o.a }, { k: 'b', p: o.b }); if (o.t !== 'arrow') H.push({ k: 'ab', p: [o.a[0], o.b[1]] }, { k: 'ba', p: [o.b[0], o.a[1]] }); }
   if (o.t === 'callout' && o.inset) { const I = o.inset; H.push({ k: 'is', p: [I.x + I.w, I.y + I.h] }, { k: 'ir', p: [I.x + I.w / 2, I.y - 16 * u], round: true }); }
   if (o.t === 'cam') { const R = camRange(o, sheet, u), half = (o.fov == null ? 90 : o.fov) * Math.PI / 360, d = o.dir || 0; H.push({ k: 'dir', p: [o.x + Math.cos(d) * R, o.y + Math.sin(d) * R], round: true }, { k: 'fov', p: [o.x + Math.cos(d + half) * R * .8, o.y + Math.sin(d + half) * R * .8] }); }
