@@ -56,11 +56,11 @@ export function paint(ctx, T, per) {
 // A finish laid on a standing panel in a matched photo. Each panel between two posts is cut into strips and the pattern is set on each
 // strip by its own slant, which follows the perspective closely enough. s0/s1: distance along the run (plan pixels); Hp: height (plan pixels).
 const finishSrc = T => { const look = T.look || ''; return look === 'image' ? (T.tex && T.tex.src ? texImg(T.tex.src) : null) : ['hatch', 'cross', 'horiz', 'vert', 'dots', 'brick'].includes(look) ? tile(look, T.col || '#d92d20') : null; };
-function panelFinish(ctx, src, per, g0, g1, t0, t1, s0, s1, Hp) {
+function panelFinish(ctx, src, per, g0, g1, t0, t1, s0, s1, Hp, perV) {   // perV: the sample's height on the face, in plan pixels, when it is not square with its width
   if (!src || !(s1 > s0) || !(Hp > 0)) return false;
-  const k = per / (src.naturalWidth || src.width), N = 4, mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], pat = ctx.createPattern(src, 'repeat');
+  const k = per / (src.naturalWidth || src.width), kV = perV > 0 ? perV / (src.naturalHeight || src.height) : k, N = 4, mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], pat = ctx.createPattern(src, 'repeat');
   for (let i = 0; i < N; i++) { const a = i / N, b = (i + 1) / N, ga = mix(g0, g1, a), gb = mix(g0, g1, b), ta = mix(t0, t1, a), tb = mix(t0, t1, b), sa = s0 + (s1 - s0) * a, ds = (s1 - s0) / N, X = [(gb[0] - ga[0]) / ds, (gb[1] - ga[1]) / ds], Y = [(ta[0] - ga[0]) / Hp, (ta[1] - ga[1]) / Hp];
-    pat.setTransform(new DOMMatrix([k * X[0], k * X[1], -k * Y[0], -k * Y[1], ga[0] - sa * X[0] + Hp * Y[0], ga[1] - sa * X[1] + Hp * Y[1]]));
+    pat.setTransform(new DOMMatrix([k * X[0], k * X[1], -kV * Y[0], -kV * Y[1], ga[0] - sa * X[0] + Hp * Y[0], ga[1] - sa * X[1] + Hp * Y[1]]));
     const ex = mix(ga, gb, 1.04), et = mix(ta, tb, 1.04); ctx.beginPath(); ctx.moveTo(ga[0], ga[1]); ctx.lineTo(ex[0], ex[1]); ctx.lineTo(et[0], et[1]); ctx.lineTo(ta[0], ta[1]); ctx.closePath(); ctx.fillStyle = pat; ctx.fill(); }   // a hair of overlap hides the joins
   return true;
 }
@@ -131,7 +131,7 @@ function photoFences(ctx, o, sheet, im, u) {
     K.clipRun(pts, areas).flatMap(part => K.fenceOnPhoto(P.H, P.hz, part, ht / P.hc, mpp ? 2.5 / mpp : 0, P.front)).forEach(pc => { const B = pc.base.map(M.toSheet), Tp = pc.top.map(M.toSheet), line = A => { ctx.beginPath(); A.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
       if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); const lk = T.look || '', pat = mpp && lk && !['solid', 'trans', 'outline'].includes(lk);
         if (lk !== 'outline') { ctx.fillStyle = lk === 'solid' ? rgba(T.col, .92) : lk === 'trans' ? rgba(T.col, .4) : pat ? (lk === 'image' ? ((T.tex || {}).clear ? 'rgba(0,0,0,0)' : '#fff') : rgba('#ffffff', .55)) : rgba(T.col, .22); ctx.fill(); }
-        if (pat) { const per = period(T, sheet, u), Hp = ht / mpp; const src = finishSrc(T); for (let i = 1; i < B.length; i++) panelFinish(ctx, src, per, B[i - 1], B[i], Tp[i - 1], Tp[i], pc.s[i - 1], pc.s[i], Hp); }
+        if (pat) { const per = period(T, sheet, u), Hp = ht / mpp; const src = finishSrc(T), pv = lk === 'image' && K.num((T.tex || {}).mh) > 0 ? K.num(T.tex.mh) / 1000 / mpp : 0; for (let i = 1; i < B.length; i++) panelFinish(ctx, src, per, B[i - 1], B[i], Tp[i - 1], Tp[i], pc.s[i - 1], pc.s[i], Hp, pv); }
         if (!lk) { ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke(); }   // posts, for a plain fence; a wall with a finish has none
         else { ctx.strokeStyle = T.col; ctx.lineWidth = lw * .6; [0, B.length - 1].forEach(i => { ctx.beginPath(); ctx.moveTo(B[i][0], B[i][1]); ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.stroke(); }); }
         ctx.strokeStyle = T.col; ctx.lineWidth = lw; line(Tp); ctx.stroke();
@@ -139,7 +139,7 @@ function photoFences(ctx, o, sheet, im, u) {
         const tp = T.top; if (tp && K.num(tp.len) > 0 && mpp) { const L = K.num(tp.len) / 1000, a = (K.num(tp.ang) || 45) * Math.PI / 180, d = L * Math.sin(a) / mpp * (r.flip ? -1 : 1), rise = L * Math.cos(a), N = pc.pl.length;
           const tips = pc.pl.map((q, i) => { const p0 = pc.pl[Math.max(0, i - 1)], p1 = pc.pl[Math.min(N - 1, i + 1)], l = K.dist(p0, p1) || 1, g = K.applyH(P.H, [q[0] + (p1[1] - p0[1]) / l * d, q[1] - (p1[0] - p0[0]) / l * d]); return g[2] * P.front > 1e-9 && isFinite(g[0]) && isFinite(g[1]) ? M.toSheet(K.lift(P.hz, g, (ht + rise) / P.hc)) : null; });
           const src = tp.src ? texImg(tp.src) : null, per = (K.num(tp.mm) || 2400) / 1000 / mpp;
-          for (let i = 1; i < N; i++) { if (!tips[i - 1] || !tips[i]) continue; if (src) { if (!tp.clear) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(Tp[i - 1][0], Tp[i - 1][1]); ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.lineTo(tips[i][0], tips[i][1]); ctx.lineTo(tips[i - 1][0], tips[i - 1][1]); ctx.closePath(); ctx.fill(); } panelFinish(ctx, src, per, Tp[i - 1], Tp[i], tips[i - 1], tips[i], pc.s[i - 1], pc.s[i], L / mpp); }
+          for (let i = 1; i < N; i++) { if (!tips[i - 1] || !tips[i]) continue; if (src) { if (!tp.clear) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(Tp[i - 1][0], Tp[i - 1][1]); ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.lineTo(tips[i][0], tips[i][1]); ctx.lineTo(tips[i - 1][0], tips[i - 1][1]); ctx.closePath(); ctx.fill(); } panelFinish(ctx, src, per, Tp[i - 1], Tp[i], tips[i - 1], tips[i], pc.s[i - 1], pc.s[i], L / mpp, L / mpp); }   // the top sample is fitted once over the arm length, never repeated up it
             else { ctx.strokeStyle = rgba(T.col, .85); ctx.lineWidth = lw * .3; for (const f of [.25, .5, .75, 1]) { ctx.beginPath(); ctx.moveTo(Tp[i - 1][0] + (tips[i - 1][0] - Tp[i - 1][0]) * f, Tp[i - 1][1] + (tips[i - 1][1] - Tp[i - 1][1]) * f); ctx.lineTo(Tp[i][0] + (tips[i][0] - Tp[i][0]) * f, Tp[i][1] + (tips[i][1] - Tp[i][1]) * f); ctx.stroke(); } } }   // no sample: plain wires
           if (!src) { ctx.strokeStyle = T.col; ctx.lineWidth = lw * .7; tips.forEach((t, i) => { if (!t) return; ctx.beginPath(); ctx.moveTo(Tp[i][0], Tp[i][1]); ctx.lineTo(t[0], t[1]); ctx.stroke(); }); } }   // and the arms
       }
