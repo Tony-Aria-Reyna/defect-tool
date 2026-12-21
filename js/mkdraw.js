@@ -91,6 +91,20 @@ function photoFences(ctx, o, sheet, im, u) {
         ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke();   // posts
         ctx.strokeStyle = T.col; ctx.lineWidth = lw; line(Tp); ctx.stroke(); }
       ctx.strokeStyle = T.col; ctx.lineWidth = ht > 0 ? lw * .7 : lw; if (T.dash) ctx.setLineDash([lw * 3, lw * 2]); line(B); ctx.stroke(); ctx.setLineDash([]); }); });
+  // gates, bollards, card readers and cameras placed on the plan stand up in the photo too
+  const proj = (q, h) => { const g = K.applyH(P.H, q); if (!(g[2] * P.front > 1e-9) || !isFinite(g[0]) || !isFinite(g[1])) return null; return [M.toSheet([g[0], g[1]]), M.toSheet(K.lift(P.hz, g, h / P.hc))]; }, seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+  const shown = q => !areas.length || areas.some(A => K.inPoly(q, A)), mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  (sheet.objs || []).forEach(r => { if ((r.t !== 'sym' && r.t !== 'cam') || r.sym === 'north') return; const T = typeOf(sheet, r); if (!T || off.includes(T.id) || !shown([r.x, r.y])) return; const kind = r.t === 'cam' ? 'cctv' : (T.sym || r.sym), sz = K.photoSize({ ...T, sym: kind }), col = T.col || '#18232f';
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.setLineDash([]);
+    if (sz.w && mpp) { const hw = sz.w / 2 / mpp, c = Math.cos(r.rot || 0), sn = Math.sin(r.rot || 0), A = proj([r.x - c * hw, r.y - sn * hw], sz.h), B = proj([r.x + c * hw, r.y + sn * hw], sz.h); if (!A || !B) return;
+      ctx.beginPath(); ctx.moveTo(A[0][0], A[0][1]); ctx.lineTo(B[0][0], B[0][1]); ctx.lineTo(B[1][0], B[1][1]); ctx.lineTo(A[1][0], A[1][1]); ctx.closePath(); ctx.fillStyle = rgba(col, .3); ctx.fill();
+      ctx.lineWidth = lw * .5; for (let i = 1; i < 8; i++) seg(mid(A[0], B[0], i / 8), mid(A[1], B[1], i / 8));                                           // bars
+      ctx.lineWidth = lw * .8; seg(A[0], B[0]); seg(A[1], B[1]); seg(mid(A[0], A[1], .5), mid(B[0], B[1], .5)); ctx.lineWidth = lw * 1.5; seg(A[0], A[1]); seg(B[0], B[1]);   // rails and posts
+      const tp = mid(A[1], B[1], .5); tag(ctx, r.label || T.name, tp[0], tp[1] - 9 * u, u, col, { size: 8.5, fill: col, ink: '#fff', border: false }); return; }
+    const S = proj([r.x, r.y], sz.h); if (!S) return; const len = K.dist(S[0], S[1]);
+    if (kind === 'cctv') { ctx.lineWidth = lw * .9; seg(S[0], S[1]); const g = Math.max(3 * u, Math.min(9 * u, len * .16)); drawSymbol(ctx, 'cctv', S[1][0], S[1][1], 0, g, col); tag(ctx, 'CAM ' + (r.n == null ? '' : r.n), S[1][0], S[1][1] - g * 1.6 - 5 * u, u, col, { size: 8, fill: col, ink: '#fff', border: false }); }
+    else if (kind === 'reader') { ctx.lineWidth = lw * .9; seg(S[0], S[1]); const g = Math.max(2 * u, len * .16); ctx.fillStyle = '#fff'; ctx.lineWidth = lw * .6; ctx.fillRect(S[1][0] - g * .6, S[1][1] - g * .2, g * 1.2, g * 1.6); ctx.strokeRect(S[1][0] - g * .6, S[1][1] - g * .2, g * 1.2, g * 1.6); }
+    else { ctx.lineCap = 'butt'; ctx.lineWidth = Math.max(lw * 1.6, len * .22); seg(S[0], S[1]); ctx.lineCap = 'round'; ctx.beginPath(); ctx.ellipse(S[1][0], S[1][1], ctx.lineWidth / 2, ctx.lineWidth / 5, 0, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = lw * .4; ctx.stroke(); } });
   ctx.restore();
 }
 // A callout's mark on the plan (the dashed box or circle) can be turned to sit square with a building drawn at an angle.

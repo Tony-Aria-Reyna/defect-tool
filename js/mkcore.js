@@ -121,6 +121,9 @@ export function fileName(sheet, ext, extra) {
 /* ---------- line types and quantities ---------- */
 export const KINDS = { len: 'Length', area: 'Area', count: 'Count' };
 export const unitOf = t => t.unit || (t.kind === 'area' ? 'm²' : t.kind === 'count' ? 'No.' : 'm');
+// how a symbol stands in a matched photo when its type gives no size: height in metres, and width for gates
+export const PHOTO_DEF = { gate: { h: 2.4, w: 4 }, egress: { h: 2.4, w: 1.2 }, reader: { h: 1.2 }, bollard: { h: 1 }, cctv: { h: 4 } };
+export const photoSize = t => { const d = PHOTO_DEF[t.sym] || { h: 1 }; return { h: num(t.ph) > 0 ? num(t.ph) : d.h, w: d.w ? (num(t.pw) > 0 ? num(t.pw) : d.w) : 0 }; };
 export const SYMBOLS = { gate: 'Gate', egress: 'Egress gate', reader: 'Card reader', bollard: 'Bollard', cctv: 'CCTV camera', north: 'North arrow' };
 // the starting list for a new sheet: colours and styles only. Rates are left blank for the user to enter.
 export const starterTypes = () => [
