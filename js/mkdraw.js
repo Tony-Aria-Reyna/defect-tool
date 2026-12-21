@@ -257,7 +257,9 @@ export function hit(o, p, tol, sheet, u, ctx) {
 // the grab points of a selected object: {k: which, p: where}
 export function handles(o, sheet, u) {
   const H = [];
-  if (o.t === 'line') { o.pts.forEach((p, i) => H.push({ k: 'v' + i, p })); const T = typeOf(sheet, o); if (!(T && T.kind === 'area') && o.pts.length > 1 && showsLen(sheet, o)) { const a = totalAt(o, u); H.push({ k: 'lo', p: [a[0], a[1] - 15 * u], round: true }); } }
+  if (o.t === 'line') { o.pts.forEach((p, i) => H.push({ k: 'v' + i, p })); const T = typeOf(sheet, o);
+    { const N = o.pts.length, loop = (o.closed || (T && T.kind === 'area')) && N > 2, n = loop ? N : N - 1, sm = o.curve && N > 2 ? K.smooth(o.pts, loop, 2) : null;   // a small dot half way along each side: drag it to add a point there
+      for (let i = 0; i < n; i++) { const a = o.pts[i], b = o.pts[(i + 1) % N]; H.push({ k: 'm' + i, p: sm ? sm[2 * i + 1] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], mid: true }); } } if (!(T && T.kind === 'area') && o.pts.length > 1 && showsLen(sheet, o)) { const a = totalAt(o, u); H.push({ k: 'lo', p: [a[0], a[1] - 15 * u], round: true }); } }
   else if (o.t === 'callout') { const g = markGeom(o), c = (sx, sy) => markWorld(g, [sx * g.w / 2, sy * g.h / 2]); H.push({ k: 'a', p: c(-1, -1) }, { k: 'b', p: c(1, 1) }, { k: 'ab', p: c(-1, 1) }, { k: 'ba', p: c(1, -1) }, { k: 'mr', p: markWorld(g, [0, -g.h / 2 - 34 * u]), round: true }); }
   else if (o.a) { H.push({ k: 'a', p: o.a }, { k: 'b', p: o.b }); if (o.t !== 'arrow') H.push({ k: 'ab', p: [o.a[0], o.b[1]] }, { k: 'ba', p: [o.b[0], o.a[1]] }); }
   if (o.t === 'callout' && o.inset) { const I = o.inset; H.push({ k: 'is', p: [I.x + I.w, I.y + I.h] }, { k: 'ir', p: [I.x + I.w / 2, I.y - 16 * u], round: true }); }
