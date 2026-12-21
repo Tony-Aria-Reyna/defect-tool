@@ -61,3 +61,19 @@ const cam = (X, Y, Z = 0, hc = 1.6, f = 3000, tilt = .12) => { const c = Math.co
   t2('a run on the plan becomes a fence in the photo, and the part behind the camera is dropped', () => { const front = Math.sign(K.applyH(H, [0, 10])[2]), P = K.fenceOnPhoto(H, hz, [[-3, 8], [3, 8], [3, 30]], 1.5, 1, front); assert.equal(P.length, 1); assert.equal(P[0].base.length, 6 + 22 + 1); assert.ok(P[0].top.every((q, i) => q[1] < P[0].base[i][1]), 'tops sit above feet');
     const Q = K.fenceOnPhoto(H, hz, [[0, -20], [0, 20]], 1.5, 1, front); assert.equal(Q.length, 1); assert.ok(Q[0].base.length < 41 && Q[0].base.length > 10); });
   console.log(`${n2} photo checks passed`); }
+
+// ---- changing the base sheet ----
+{ const L1 = { id: 'A', w: 2000, h: 1000, tx: 0, ty: 0, s: 1, rot: 0 }, L2 = { id: 'B', kind: 'dwg', w: 4000, h: 3000, tx: 300, ty: -200, s: .5, rot: .3, geo: { mm: 50 } }, L3 = { id: 'C', w: 500, h: 500, tx: 40, ty: 60, s: 2, rot: -.1 };
+  const sh = { size: 1, scale: { mPerPx: 0.1 }, dec: 1, layers: [L1, L2, L3], types: K.starterTypes(), objs: [{ id: 'r', t: 'line', type: 't-fence', pts: [[100, 100], [600, 100], [600, 500]], lo: [10, 0] }, { id: 'c', t: 'cam', type: 't-cctv', x: 700, y: 400, dir: 1, range: 15 }, { id: 'k', t: 'callout', a: [200, 200], b: [300, 260], inset: { x: 900, y: 100, w: 400, h: 300 }, match: { pl: [100, 100, 600, 100, 600, 500, 100, 500], ph: [1, 2, 3, 4, 5, 6, 7, 8] } }, { id: 'x', t: 'arrow', a: [0, 0], b: [50, 0] }] };
+  const before = K.schedule(sh), nb = K.rebase(sh, 'B'), after = K.schedule(nb), B = nb.layers[0], A = nb.layers[1], C = nb.layers[2];
+  assert.equal(B.id, 'B'); assert.deepEqual([B.tx, B.ty, B.s, B.rot], [0, 0, 1, 0]); near(nb.scale.mPerPx, 0.05, 1e-12);
+  near(after.rows[0].qty, before.rows[0].qty, 1e-9);                                                     // the fence is still 90 m
+  const onOld = p => K.toSheet(L2, p);                                                                   // a point in the new base's pixels, back in the old sheet
+  nb.objs[0].pts.forEach((p, i) => { const q = onOld(p); near(q[0], sh.objs[0].pts[i][0], 1e-6); near(q[1], sh.objs[0].pts[i][1], 1e-6); });
+  const a0 = onOld(K.toSheet(A, [2000, 1000])); near(a0[0], 2000, 1e-6); near(a0[1], 1000, 1e-6);          // the old base still sits under the same spot
+  const c0 = onOld(K.toSheet(C, [250, 100])), c1 = K.toSheet(L3, [250, 100]); near(c0[0], c1[0], 1e-6); near(c0[1], c1[1], 1e-6);
+  near(nb.objs[1].dir, 1 - .3, 1e-12); near(nb.objs[2].mrot, -.3, 1e-12); near(nb.objs[2].inset.w, 800, 1e-9); const ic = onOld([nb.objs[2].inset.x + 400, nb.objs[2].inset.y + 300]); near(ic[0], 1100, 1e-6); near(ic[1], 250, 1e-6);
+  const m = onOld([nb.objs[2].match.pl[4], nb.objs[2].match.pl[5]]); near(m[0], 600, 1e-6); near(m[1], 500, 1e-6); near(Math.hypot(...nb.objs[0].lo), 20, 1e-9);
+  near(4000 / 1000 * nb.size, 2000 / 1000 * 1 * 2, 1e-2);                                               // labels keep their size on the sheet
+  assert.deepEqual(K.rebase(sh, 'A').layers.map(l => l.id), ['A', 'B', 'C']); assert.equal(sh.layers[0].id, 'A', 'the original is left alone');
+  console.log('ok  changing the base sheet keeps everything in place'); }

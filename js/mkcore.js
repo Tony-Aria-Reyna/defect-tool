@@ -31,6 +31,25 @@ export function matchTwo(l, a1, a2, b1, b2) {
 }
 export function layerCorners(l) { return [[0, 0], [l.w, 0], [l.w, l.h], [0, l.h]].map(p => toSheet(l, p)); }
 
+// Make another layer the base sheet. Everything is positioned in the base sheet's pixels, so every layer, run, symbol and note is
+// carried across to the new base's pixels and nothing moves on screen. Returns a new sheet.
+export function rebase(sheet, id) {
+  const s = JSON.parse(JSON.stringify(sheet)), L = s.layers.find(l => l.id === id), old = s.layers[0]; if (!L || L === old) return s;
+  const Lt = { tx: L.tx || 0, ty: L.ty || 0, s: L.s || 1, rot: L.rot || 0 }, k = 1 / Lt.s, T = p => toLayer(Lt, p), V = v => { const c = Math.cos(-Lt.rot), n = Math.sin(-Lt.rot); return [(c * v[0] - n * v[1]) * k, (n * v[0] + c * v[1]) * k]; };
+  const u0 = old ? Math.max(old.w, old.h) / 1000 * (s.size || 1) : 1; s.size = round(u0 * k / (Math.max(L.w, L.h) / 1000), 3);                // notes and symbols keep the size they had
+  s.layers = [L, ...s.layers.filter(l => l !== L)].map(l => { if (l === L) return { ...l, tx: 0, ty: 0, s: 1, rot: 0, op: 1, vis: true }; const t = T([l.tx || 0, l.ty || 0]); return { ...l, tx: t[0], ty: t[1], s: (l.s || 1) * k, rot: (l.rot || 0) - Lt.rot }; });
+  s.objs = (s.objs || []).map(o => { const n = { ...o };
+    if (o.pts) n.pts = o.pts.map(T);
+    if (o.a) { if (o.t === 'arrow') { n.a = T(o.a); n.b = T(o.b); } else { const c = T([(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2]), hw = Math.abs(o.b[0] - o.a[0]) / 2 * k, hh = Math.abs(o.b[1] - o.a[1]) / 2 * k; n.a = [c[0] - hw, c[1] - hh]; n.b = [c[0] + hw, c[1] + hh]; if (o.t === 'callout') n.mrot = (o.mrot || 0) - Lt.rot; } }
+    if (o.x != null) { const t = T([o.x, o.y]); n.x = t[0]; n.y = t[1]; }
+    if (o.t === 'sym') n.rot = (o.rot || 0) - Lt.rot; if (o.t === 'cam') n.dir = (o.dir || 0) - Lt.rot; if (o.lo) n.lo = V(o.lo);
+    if (o.inset) { const I = o.inset, c = T([I.x + I.w / 2, I.y + I.h / 2]); n.inset = { ...I, w: I.w * k, h: I.h * k, x: c[0] - I.w * k / 2, y: c[1] - I.h * k / 2 }; }
+    if (o.match && o.match.pl) { const pl = []; for (let i = 0; i + 1 < o.match.pl.length; i += 2) pl.push(...T([o.match.pl[i], o.match.pl[i + 1]])); n.match = { ...o.match, pl }; }
+    return n; });
+  if (L.kind === 'dwg' && L.geo && L.geo.mm) s.scale = { mPerPx: L.geo.mm / 1000, note: 'true size, from the CAD file' }; else if ((s.scale || {}).mPerPx) s.scale = { ...s.scale, mPerPx: s.scale.mPerPx * Lt.s };
+  return s;
+}
+
 /* ---------- scale ---------- */
 export const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };   // mm, landscape
 // two points a known distance apart
