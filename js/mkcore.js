@@ -116,7 +116,7 @@ export function clipRun(pts, polys) {
 export function fenceOnPhoto(H, hz, pts, ratio, step, front) {
   const S = []; let acc = 0; for (let i = 0; i < pts.length; i++) { if (i) { const a = pts[i - 1], b = pts[i], d = dist(a, b), n = Math.min(300, Math.max(1, Math.round(d / (step || d / 12 || 1)))); for (let k = 1; k < n; k++) S.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, 1, acc + d * k / n]); acc += d; } S.push([pts[i][0], pts[i][1], 1, acc]); }   // the 4th value: how far along the run, for laying a finish on it
   const out = []; let cur = null;
-  S.forEach(q => { const g = applyH(H, q); if (!(g[2] * front > 1e-9) || !isFinite(g[0]) || !isFinite(g[1])) { cur = null; return; } if (!cur) out.push(cur = { base: [], top: [], s: [] }); cur.base.push([g[0], g[1]]); cur.top.push(lift(hz, g, ratio)); cur.s.push(q[3]); });
+  S.forEach(q => { const g = applyH(H, q); if (!(g[2] * front > 1e-9) || !isFinite(g[0]) || !isFinite(g[1])) { cur = null; return; } if (!cur) out.push(cur = { base: [], top: [], s: [], pl: [] }); cur.base.push([g[0], g[1]]); cur.top.push(lift(hz, g, ratio)); cur.s.push(q[3]); cur.pl.push([q[0], q[1]]); });
   return out.filter(c => c.base.length > 1);
 }
 
