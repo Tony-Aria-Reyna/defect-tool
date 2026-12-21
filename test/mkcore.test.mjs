@@ -47,3 +47,17 @@ t('saving flattens points and opening rebuilds them', () => {
   const e = K.unpack({}); assert.ok(e.types.length > 5); assert.deepEqual(e.objs, []);
 });
 console.log(`\n${n} checks passed`);
+
+// ---- photos matched to the plan ----
+// a pinhole camera 1.6 m above flat ground, looking along +y and tipped down a little; f in pixels, image 4000 x 3000
+const cam = (X, Y, Z = 0, hc = 1.6, f = 3000, tilt = .12) => { const c = Math.cos(tilt), s = Math.sin(tilt), up = Z - hc, depth = Y * c - up * s, vert = Y * s + up * c; return [2000 + f * X / depth, 1500 - f * vert / depth, depth]; };
+{ let n2 = 0; const t2 = (name, fn) => { fn(); n2++; console.log('ok  ' + name); };
+  const plan = [[-4, 6], [5, 7], [6, 20], [-5, 18]], photo = plan.map(p => cam(p[0], p[1]).slice(0, 2)), H = K.solveH(plan, photo), hz = K.horizon(H);
+  t2('four points give the ground map', () => { [[0, 10], [3, 30], [-8, 12]].forEach(p => { const a = K.applyH(H, p), b = cam(p[0], p[1]); near(a[0], b[0], 1e-6); near(a[1], b[1], 1e-6); }); assert.equal(K.solveH([[0, 0], [1, 1], [2, 2], [3, 3]], photo), null, 'four points in a line cannot do it'); });
+  t2('the horizon is where it should be', () => { const far = cam(0, 1e9); near(hz.a * far[0] + hz.b * far[1] + hz.c, 0, 1e-3); near(Math.abs(hz.b), 1, 1e-9); });
+  t2('a 2.4 m fence lifts to the right height near and far', () => { [[2, 8], [-3, 15], [4, 40]].forEach(p => { const g = cam(p[0], p[1]), top = cam(p[0], p[1], 2.4), l = K.lift(hz, g, 2.4 / 1.6); near(l[1], top[1], Math.abs(g[1] - top[1]) * .03 + .5); near(l[0], top[0], 40); }); const g = cam(1, 12), e = K.lift(hz, g, 1); near(hz.a * e[0] + hz.b * e[1] + hz.c, 0, 1e-6); });
+  t2('camera height and lens worked out from the four points', () => { const c = K.camFromH(H, 4000, 3000); near(c.h, 1.6, 1e-6); near(c.f, 3000, 1e-4); const P2 = [[-40, 60], [50, 70], [60, 200], [-50, 180]], c2 = K.camFromH(K.solveH(P2, P2.map(p => cam(p[0] / 10, p[1] / 10).slice(0, 2))), 4000, 3000); near(c2.h, 16, 1e-5); });
+  t2('camera height from a known height', () => { near(K.camHeight(hz, cam(2, 9), cam(2, 9, 2.0), 2.0), 1.6, .05); assert.equal(K.camHeight(hz, cam(2, 9), cam(2, 9), 2), 0); });
+  t2('a run on the plan becomes a fence in the photo, and the part behind the camera is dropped', () => { const front = Math.sign(K.applyH(H, [0, 10])[2]), P = K.fenceOnPhoto(H, hz, [[-3, 8], [3, 8], [3, 30]], 1.5, 1, front); assert.equal(P.length, 1); assert.equal(P[0].base.length, 6 + 22 + 1); assert.ok(P[0].top.every((q, i) => q[1] < P[0].base[i][1]), 'tops sit above feet');
+    const Q = K.fenceOnPhoto(H, hz, [[0, -20], [0, 20]], 1.5, 1, front); assert.equal(Q.length, 1); assert.ok(Q[0].base.length < 41 && Q[0].base.length > 10); });
+  console.log(`${n2} photo checks passed`); }

@@ -66,6 +66,30 @@ export function textBox(ctx, o, u) { const fs = (o.size || 14) * u; ctx.save(); 
 // the point on a box's edge nearest to where a leader line should leave it
 const edgePoint = (r, p) => { const cx = r[0] + r[2] / 2, cy = r[1] + r[3] / 2, dx = p[0] - cx, dy = p[1] - cy; if (!dx && !dy) return [cx, cy]; const k = Math.min(Math.abs(dx) > 1e-9 ? r[2] / 2 / Math.abs(dx) : 1e9, Math.abs(dy) > 1e-9 ? r[3] / 2 / Math.abs(dy) : 1e9); return [cx + dx * k, cy + dy * k]; };
 export const insetLabelH = (o, u) => o.label ? 20 * u : 0;
+// between a detail picture's own pixels and where they sit on the sheet (allowing for its frame, size and turn)
+export function insetMap(I, im) {
+  const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, [dw, dh] = insetDrawn(I, im), c = Math.cos(I.rot || 0), s = Math.sin(I.rot || 0), cx = I.x + I.w / 2, cy = I.y + I.h / 2;
+  return { iw, ih, toSheet: p => { const x = (p[0] - iw / 2) * dw / iw, y = (p[1] - ih / 2) * dh / ih; return [cx + c * x - s * y, cy + s * x + c * y]; }, toPhoto: p => { const x = p[0] - cx, y = p[1] - cy; return [(c * x + s * y) * iw / dw + iw / 2, (-s * x + c * y) * ih / dh + ih / 2]; } };
+}
+const pairs4 = f => [0, 1, 2, 3].map(i => [f[i * 2], f[i * 2 + 1]]);
+// the working numbers for a photo matched to the plan: {H, hz, front, hc (camera height in metres), found (worked out from the points, or null)}
+export function photoMatch(o, sheet, im) {
+  const m = o.match; if (!m || !m.pl || m.pl.length < 8 || !m.ph || m.ph.length < 8) return null; const pl = pairs4(m.pl), H = K.solveH(pl, pairs4(m.ph)); if (!H) return null; const hz = K.horizon(H); if (!hz) return null;
+  const c = K.centroid(pl), front = Math.sign(K.applyH(H, c)[2]) || 1, mpp = (sheet.scale || {}).mPerPx || 0, cam = im && mpp ? K.camFromH(H, im.naturalWidth || im.width, im.naturalHeight || im.height) : null, found = cam && cam.h * mpp > .8 && cam.h * mpp < 6 ? K.round(cam.h * mpp, 1) : null;
+  return { H, hz, front, found, hc: K.num(m.hc) > 0 ? K.num(m.hc) : found || 1.6 };
+}
+// the runs drawn on the plan, stood up in the photo at each line type's height
+function photoFences(ctx, o, sheet, im, u) {
+  const P = photoMatch(o, sheet, im); if (!P) return; const I = o.inset, M = insetMap(I, im), mpp = (sheet.scale || {}).mPerPx || 0, lw = Math.max(1.4 * u, I.w / 260);
+  ctx.save(); ctx.beginPath(); ctx.rect(I.x, I.y, I.w, I.h); ctx.clip(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len') return; const ht = K.num(T.ph), pts = r.closed && r.pts.length > 2 ? [...r.pts, r.pts[0]] : r.pts;
+    K.fenceOnPhoto(P.H, P.hz, pts, ht / P.hc, mpp ? 2.5 / mpp : 0, P.front).forEach(pc => { const B = pc.base.map(M.toSheet), Tp = pc.top.map(M.toSheet), line = A => { ctx.beginPath(); A.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
+      if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); ctx.fillStyle = rgba(T.col, .22); ctx.fill();
+        ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke();   // posts
+        ctx.strokeStyle = T.col; ctx.lineWidth = lw; line(Tp); ctx.stroke(); }
+      ctx.strokeStyle = T.col; ctx.lineWidth = ht > 0 ? lw * .7 : lw; if (T.dash) ctx.setLineDash([lw * 3, lw * 2]); line(B); ctx.stroke(); ctx.setLineDash([]); }); });
+  ctx.restore();
+}
 // A callout's mark on the plan (the dashed box or circle) can be turned to sit square with a building drawn at an angle.
 export const markGeom = o => { const [x, y, w, h] = norm(o.a, o.b); return { cx: x + w / 2, cy: y + h / 2, w, h, rot: o.mrot || 0 }; };
 export const markLocal = (g, p) => { const c = Math.cos(g.rot), s = Math.sin(g.rot), dx = p[0] - g.cx, dy = p[1] - g.cy; return [c * dx + s * dy, -s * dx + c * dy]; };
@@ -129,6 +153,7 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
     if (I) { const im = imgs[o.id], lh = insetLabelH(o, u); ctx.fillStyle = '#fff'; ctx.fillRect(I.x, I.y, I.w, I.h + lh);
       if (im && I.rot) { const [dw, dh] = insetDrawn(I, im); ctx.save(); ctx.beginPath(); ctx.rect(I.x, I.y, I.w, I.h); ctx.clip(); ctx.translate(I.x + I.w / 2, I.y + I.h / 2); ctx.rotate(I.rot); ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh); ctx.restore(); }
       else if (im) ctx.drawImage(im, I.x, I.y, I.w, I.h); else { ctx.fillStyle = '#eef1f4'; ctx.fillRect(I.x, I.y, I.w, I.h); }
+      if (im && o.match) photoFences(ctx, o, sheet, im, u);
       if (lh) { ctx.fillStyle = col; ctx.fillRect(I.x, I.y + I.h, I.w, lh); ctx.fillStyle = '#fff'; let fs = 11.5 * u; ctx.font = `bold ${fs}px ${FONT}`; const tw = ctx.measureText(o.label).width; if (tw > I.w - 8 * u) { fs *= (I.w - 8 * u) / tw; ctx.font = `bold ${fs}px ${FONT}`; } ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(o.label, I.x + 4 * u, I.y + I.h + lh / 2 + u * .4); }
       ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.strokeRect(I.x, I.y, I.w, I.h + lh); }
   } else if (o.t === 'bar') {

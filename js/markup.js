@@ -209,6 +209,10 @@ function paint() {
   const o = selObj(); if (o && !M) { const b = G.bounds(o, sheet, u, ctx), pad = 5 * px; ctx.strokeStyle = '#1570ef'; ctx.lineWidth = 1 * px; ctx.setLineDash([4 * px, 3 * px]); ctx.strokeRect(b[0] - pad, b[1] - pad, b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad); ctx.setLineDash([]);
     G.handles(o, sheet, u).forEach(h => { ctx.fillStyle = h.round ? '#fdb022' : '#fff'; ctx.strokeStyle = '#1570ef'; ctx.lineWidth = 1.5 * px; ctx.beginPath(); if (h.round) ctx.arc(h.p[0], h.p[1], 6 * px, 0, 7); else ctx.rect(h.p[0] - 5 * px, h.p[1] - 5 * px, 10 * px, 10 * px); ctx.fill(); ctx.stroke(); }); }
   // lining up a layer: its frame, crop outlines and the fixed point
+  { const pm = M && M.photo ? ED.sheet.objs.find(x => x.id === M.photo) : o && o.t === 'callout' && o.match && ED.side === 'sel' ? o : null, im = pm && ED.imgs[pm.id];   // the four matched points, on the plan and on the photo
+    if (pm && pm.inset && im) { const map = G.insetMap(pm.inset, im), pl = M && M.photo && M.kind === 'match' ? M.pl : (pm.match || {}).pl || [], ph = M && M.photo && M.kind === 'match' ? M.ph : (pm.match || {}).ph || [];
+      for (let i = 0; i + 1 < pl.length; i += 2) pin(ctx, [pl[i], pl[i + 1]], px, '#1570ef', String(i / 2 + 1)); for (let i = 0; i + 1 < ph.length; i += 2) pin(ctx, map.toSheet([ph[i], ph[i + 1]]), px, '#12b76a', String(i / 2 + 1));
+      if (M && M.kind === 'height' && M.foot) pin(ctx, map.toSheet(M.foot), px, '#f79009', '↧'); } }
   if (M && M.layer) { const l = layerBy(M.layer); if (l) { const C = K.layerCorners(l); ctx.strokeStyle = '#1570ef'; ctx.lineWidth = 1.5 * px; ctx.setLineDash([7 * px, 5 * px]); ctx.beginPath(); C.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
       ctx.strokeStyle = '#d92d20'; (l.clips || []).forEach(c => { ctx.beginPath(); c.map(p => K.toSheet(l, p)).forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke(); }); ctx.setLineDash([]);
       if (M.pivot) pin(ctx, M.pivot, px, '#d92d20', '📌'); (M.pair || []).forEach((p, i) => pin(ctx, i % 2 ? p : K.toSheet(l, p), px, i % 2 ? '#12b76a' : '#1570ef', String(Math.floor(i / 2) + 1))); } }
@@ -217,7 +221,7 @@ function pin(ctx, p, px, col, t) { ctx.fillStyle = col; ctx.strokeStyle = '#fff'
 const layerBy = id => ED.sheet.layers.find(l => l.id === id);
 const selObj = () => ED.sel ? ED.sheet.objs.find(o => o.id === ED.sel) : null;
 function hint(t) { const h = $('muHint'); if (!h) return; h.textContent = t || ''; h.style.display = t ? 'block' : 'none'; }
-function cursor() { ED.cv.style.cursor = ED.space ? 'grab' : ED.mode ? (ED.mode.sub ? 'crosshair' : 'move') : ED.tool === 'select' ? 'default' : 'crosshair'; }
+function cursor() { ED.cv.style.cursor = ED.space ? 'grab' : ED.mode ? (ED.mode.sub || ED.mode.photo ? 'crosshair' : 'move') : ED.tool === 'select' ? 'default' : 'crosshair'; }
 
 /* ---------- tools ---------- */
 function setTool(t) {
@@ -278,6 +282,7 @@ function down(e) {
   const p = evS(e), u = G.unit(ED.sheet), tol = 7 / ED.view.k, M = ED.mode;
   if (e.button === 1 || e.button === 2 || ED.space) { ED.drag = { k: 'pan', c: [e.clientX, e.clientY], v: { ...ED.view } }; return; }
   if (M && M.layer) return downLineup(e, p);
+  if (M && M.photo) return downPhoto(p);
   const t = ED.tool;
   if (t === 'select') {
     const o = selObj(); if (o) { const h = G.handles(o, ED.sheet, u).find(h => K.dist(h.p, p) <= 9 / ED.view.k); if (h) { ED.drag = { k: 'handle', h: h.k, o, p0: p, base: JSON.parse(JSON.stringify(o)), moved: false }; return; } }
@@ -345,7 +350,7 @@ function onKey(e) {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; } if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); dupSel(); return; }
-  if (e.key === 'Escape') { if (ED.draft) { finishDraft(true); return; } if (ED.mode && ED.mode.sub) { ED.mode.sub = null; ED.mode.pair = null; lineupPanel(); cursor(); draw(); return; } if (ED.tool !== 'select') setTool('select'); else if (ED.sel) { ED.sel = null; side(); draw(); } return; }
+  if (e.key === 'Escape') { if (ED.draft) { finishDraft(true); return; } if (ED.mode && ED.mode.photo) { endMode(); return; } if (ED.mode && ED.mode.sub) { ED.mode.sub = null; ED.mode.pair = null; lineupPanel(); cursor(); draw(); return; } if (ED.tool !== 'select') setTool('select'); else if (ED.sel) { ED.sel = null; side(); draw(); } return; }
   if (e.key === 'Enter' && ED.draft && ED.draft.pts) { finishDraft(); return; }
   if (e.key === 'Backspace' && ED.draft && ED.draft.pts) { e.preventDefault(); ED.draft.pts.pop(); if (!ED.draft.pts.length) finishDraft(true); draw(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && ED.sel) { e.preventDefault(); removeSel(); return; }
@@ -481,14 +486,15 @@ function editType(t, kind) {
     <label class="f">Rate $ per <span id="tyUnit"></span><input id="tyRate" inputmode="decimal" value="${t.rate || ''}" placeholder="0"></label>
     <label class="f" id="tySymL">Symbol<select id="tySym">${Object.entries(K.SYMBOLS).filter(([k]) => k !== 'north').map(([k, v]) => `<option value="${k}" ${k === t.sym ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="f" id="tyWL">Line weight<select id="tyW">${[1.5, 2, 3, 4, 6].map(w => `<option ${w == t.w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>
+    <label class="f" id="tyPhL">Height shown in matched photos (m)<input id="tyPh" inputmode="decimal" value="${t.ph || ''}" placeholder="e.g. 2.4, or blank for flat"></label>
     <label class="f cchk" id="tyDashL"><input type="checkbox" id="tyDash" ${t.dash ? 'checked' : ''}> Dashed line</label>
     <label class="f full">Colour<span class="mu-sw" id="tyCols">${COLS.map(x => `<button data-col="${x}" class="${x === t.col ? 'on' : ''}" style="background:${x}"></button>`).join('')}<input type="color" id="tyCol" value="${t.col}"></span></label>
     <label class="f full cchk"><input type="checkbox" id="tyCount" ${t.counted !== false ? 'checked' : ''}> Count this in the totals (untick for work by others or items shown for information)</label></div>
     <div class="act">${!isNew ? `<button class="btn2" id="tyDel">Delete</button>` : ''}<button class="btn2" id="tyNo">Cancel</button><button class="btn2 go" id="tyOk">Save</button></div>`);
-  const sync = () => { const k = $('tyKind').value; $('tyUnit').textContent = k === 'area' ? 'm²' : k === 'count' ? 'item' : 'm'; $('tySymL').hidden = k !== 'count'; $('tyWL').hidden = $('tyDashL').hidden = k === 'count'; }; sync(); $('tyKind').onchange = sync;
+  const sync = () => { const k = $('tyKind').value; $('tyUnit').textContent = k === 'area' ? 'm²' : k === 'count' ? 'item' : 'm'; $('tySymL').hidden = k !== 'count'; $('tyWL').hidden = $('tyDashL').hidden = k === 'count'; $('tyPhL').hidden = k !== 'len'; }; sync(); $('tyKind').onchange = sync;
   $('tyCols').querySelectorAll('[data-col]').forEach(b => b.onclick = e => { e.preventDefault(); $('tyCol').value = b.dataset.col; $('tyCols').querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x === b)); });
   $('tyNo').onclick = closeModal;
-  $('tyOk').onclick = () => { const n = { ...t, name: $('tyName').value.trim() || 'Untitled', kind: $('tyKind').value, rate: K.num($('tyRate').value), col: $('tyCol').value, w: +$('tyW').value, dash: $('tyDash').checked, counted: $('tyCount').checked, sym: $('tySym').value }; if (n.kind !== 'count') delete n.sym;
+  $('tyOk').onclick = () => { const n = { ...t, name: $('tyName').value.trim() || 'Untitled', kind: $('tyKind').value, rate: K.num($('tyRate').value), col: $('tyCol').value, w: +$('tyW').value, dash: $('tyDash').checked, counted: $('tyCount').checked, sym: $('tySym').value, ph: K.num($('tyPh').value) }; if (n.kind !== 'count') delete n.sym;
     mark(); const i = s.types.findIndex(x => x.id === n.id); if (i < 0) s.types.push(n); else s.types[i] = n; s.objs.forEach(o => { if (o.type === n.id && o.t === 'sym') o.sym = n.sym; }); if (isNew) ED.cur[n.kind === 'count' ? 'count' : 'len'] = n.id; closeModal(); changed(); optsBar(); };
   if ($('tyDel')) $('tyDel').onclick = async () => { if (used && !(await confirmBox(`"${t.name}" is used by ${used} item${used === 1 ? '' : 's'} on this sheet. Delete the type and those items?`, 'Delete both'))) return; mark(); s.types = s.types.filter(x => x.id !== t.id); s.objs = s.objs.filter(o => o.type !== t.id); closeModal(); changed(); optsBar(); };
 }
@@ -509,6 +515,7 @@ function sideSel() {
   if (['rect', 'ell'].includes(o.t)) h += `<label class="chk mu-row"><input type="checkbox" id="seFill" ${o.fill ? 'checked' : ''}> Tinted fill</label>`;
   if (o.col !== undefined && o.t !== 'sym') h += `<div class="mu-row"><span class="mu-sw" id="seCols">${COLS.map(x => `<button data-col="${x}" class="${x === o.col ? 'on' : ''}" style="background:${x}"></button>`).join('')}</span></div>`;
   if (['arrow', 'rect', 'ell', 'cloud', 'pen'].includes(o.t)) h += `<label class="mu-row">Weight <select id="seW">${[1.5, 2.5, 4, 6].map(w => `<option value="${w}" ${w == (o.w || 2.5) ? 'selected' : ''}>${{ 1.5: 'Fine', 2.5: 'Medium', 4: 'Heavy', 6: 'Extra heavy' }[w]}</option>`).join('')}</select></label>`;
+  if (o.t === 'callout') h += photoPanel(o);
   h += `<div class="mu-row"><button class="btn2 sm" id="seFront">Bring to front</button><button class="btn2 sm" id="seDup">Duplicate</button><button class="btn2 sm" id="seDel">Delete</button></div>`;
   el.innerHTML = h;
   const set = (id, ev, fn) => { if ($(id)) $(id)[ev] = () => { mark(); fn($(id)); changed(true); }; };
@@ -522,7 +529,47 @@ function sideSel() {
   if ($('seRot')) { const turn = (deg, live) => { const im = ED.imgs[o.id]; if (!im) return; let r = ((deg + 180) % 360 + 360) % 360 - 180; if (r === -180 && deg > 0) r = 180; o.inset = G.insetTurn(o.inset, im, r * Math.PI / 180); if (live) { $('seRotV').textContent = Math.round(r) + '°'; ED.dirty = true; saveSoon(); draw(); } else changed(); }, now = () => Math.round((o.inset.rot || 0) * 180 / Math.PI);
     let first = true; $('seRot').oninput = () => { if (first) { mark(); first = false; } turn(+$('seRot').value, true); }; $('seRotL').onclick = () => { mark(); turn(now() - 90); }; $('seRotR').onclick = () => { mark(); turn(now() + 90); }; $('seRot0').onclick = () => { mark(); turn(0); }; }
   if ($('seInset')) $('seInset').onclick = () => chooseInset(o);
+  if (o.t === 'callout') photoWire(o);
   $('seFront').onclick = () => { mark(); s.objs = [...s.objs.filter(x => x !== o), o]; changed(); }; $('seDup').onclick = dupSel; $('seDel').onclick = removeSel;
+}
+
+/* ================================================================ a photo matched to the plan: runs drawn on the plan stand up in the photo ================================================================ */
+const PH_STEP = ['Point 1 of 4: click a spot on the PLAN that you can also see on the ground in the photo (a kerb corner, a gate post base, the end of a road marking).', 'Now click that same spot on the PHOTO.'];
+function startPhotoMatch(o) { finishDraft(true); ED.mode = { photo: o.id, kind: 'match', pl: [], ph: [] }; ED.sel = o.id; ED.side = 'sel'; cursor(); side(); hint(PH_STEP[0]); draw(); }
+function startPhotoHeight(o) { finishDraft(true); ED.mode = { photo: o.id, kind: 'height', foot: null }; cursor(); side(); hint('On the photo, click the FOOT of something whose height you know (a fence post, a gate, a door), where it meets the ground.'); draw(); }
+function downPhoto(p) {
+  const M = ED.mode, o = ED.sheet.objs.find(x => x.id === M.photo), im = o && ED.imgs[o.id]; if (!o || !o.inset || !im) return endMode();
+  const I = o.inset, inside = p[0] >= I.x && p[0] <= I.x + I.w && p[1] >= I.y && p[1] <= I.y + I.h, map = G.insetMap(I, im);
+  if (M.kind === 'height') { if (!inside) return toast('Click on the photo.'); const q = map.toPhoto(p); if (!M.foot) { M.foot = q; hint('Now click the TOP of the same thing.'); draw(); return; }
+    const P = G.photoMatch(o, ED.sheet, im), foot = M.foot; modal(`<h2>How tall is it?</h2><label class="f">Height in metres<input id="phH" inputmode="decimal" placeholder="e.g. 1.8"></label><div class="act"><button class="btn2" id="phNo">Cancel</button><button class="btn2 go" id="phOk">Set</button></div>`); setTimeout(() => $('phH') && $('phH').focus(), 60);
+    $('phNo').onclick = () => { closeModal(); endMode(); }; $('phOk').onclick = () => { const h = K.num($('phH').value), hc = P ? K.camHeight(P.hz, foot, q, h) : 0; if (!(h > 0)) return toast('Enter the height'); if (!(hc > .2 && hc < 200)) { closeModal(); endMode(); return toast('That did not work out. The top must be above the foot, and neither can sit on the horizon. Try again.', 7000); } mark(); o.match.hc = K.round(hc, 2); closeModal(); endMode(); changed(); toast(`Camera height set to ${K.fmtQty(hc, 2)} m. Fence heights on this photo now follow it.`, 6000); };
+    $('phH').onkeydown = e => { if (e.key === 'Enter') $('phOk').click(); }; return; }
+  const onPlan = M.pl.length === M.ph.length;   // pairs: plan first, then photo
+  if (onPlan) { if (inside) return toast('That is the photo. Click the point on the plan first.'); M.pl.push(K.round(p[0], 1), K.round(p[1], 1)); hint(PH_STEP[1]); draw(); return; }
+  if (!inside) return toast('Click the same point on the photo.'); const q = map.toPhoto(p); M.ph.push(K.round(q[0], 1), K.round(q[1], 1)); const n = M.ph.length / 2;
+  if (n < 4) { hint(`Point ${n + 1} of 4: click the next spot on the PLAN. Spread the four points wide, and keep them off one straight line.`); draw(); return; }
+  const pl = [0, 1, 2, 3].map(i => [M.pl[i * 2], M.pl[i * 2 + 1]]), ph = [0, 1, 2, 3].map(i => [M.ph[i * 2], M.ph[i * 2 + 1]]), H = K.solveH(pl, ph);
+  if (!H || !K.horizon(H)) { M.pl = []; M.ph = []; hint(PH_STEP[0]); draw(); return toast('Those four points will not work: three of them are in a straight line, or two are the same. Pick four again, spread wide.', 8000); }
+  mark(); o.match = { pl: M.pl, ph: M.ph }; endMode(); ED.sel = o.id; ED.side = 'sel'; changed();
+  toast('Matched. Fence runs drawn on the plan now stand up in this photo. Check the camera height under Selected.', 7000);
+}
+function photoPanel(o) {
+  const im = ED.imgs[o.id], M = ED.mode && ED.mode.photo === o.id ? ED.mode : null, s = ED.sheet; if (!o.inset || !im) return '';
+  if (M) return `<h4>${M.kind === 'match' ? 'Matching the photo to the plan' : 'Camera height from a known height'}</h4><p class="muted small">${M.kind === 'match' ? `Pick four spots on the ground that show in both. Click each on the plan (blue), then on the photo (green). ${M.ph.length / 2} of 4 done.` : 'Click the foot, then the top, of something of known height in the photo.'} Scroll to zoom; hold Space and drag to move around.</p><div class="mu-row"><button class="btn2" id="phCancel">Cancel</button></div>`;
+  const P = G.photoMatch(o, s, im);
+  if (!P) return `<h4>Show the fence in this photo</h4><p class="muted small">If this detail is a photo of the site, match it to the plan with four ground points. Fence runs drawn on the plan then appear in the photo, standing at their height.</p><div class="mu-row"><button class="btn2" id="phMatch">⌖ Match the photo to the plan</button></div>`;
+  const used = s.types.filter(t => t.kind === 'len' && s.objs.some(x => x.t === 'line' && x.type === t.id));
+  return `<h4>Fence in this photo</h4><p class="muted small">Matched to the plan by four points. Runs drawn on the plan stand up here. Estimates only: it assumes flat ground and a camera held about level, and is best inside the four points.</p>
+    <label class="mu-row">Camera height above ground <input id="phHc" inputmode="decimal" value="${P.hc}" style="max-width:70px"> m</label><p class="muted small">${K.num((o.match || {}).hc) > 0 ? 'Set by you.' : P.found ? 'Worked out from your four points. Change it if the fence looks too tall or too short.' : 'Taken as eye level. Change it, or set it from something of known height, if the fence looks wrong.'}</p>
+    <div class="mu-row"><button class="btn2 sm" id="phRef">Set from a known height</button><button class="btn2 sm" id="phRedo">Pick the four points again</button><button class="btn2 sm" id="phOff">Remove</button></div>
+    ${used.length ? `<table class="mu-qty"><thead><tr><th></th><th>Line type</th><th class="r">Height m</th></tr></thead><tbody>${used.map(t => `<tr><td>${swatchHtml(t)}</td><td>${esc(t.name)}</td><td class="r"><input data-ph="${t.id}" inputmode="decimal" value="${K.num(t.ph) || ''}" placeholder="flat"></td></tr>`).join('')}</tbody></table><p class="muted small">Set a height (for example 2.4) and the whole run lifts together. Leave it blank to show only the line on the ground.</p>` : '<p class="note">Draw a fence run on the plan with Measure and it will appear here.</p>'}`;
+}
+function photoWire(o) {
+  const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+  on('phMatch', () => startPhotoMatch(o)); on('phRedo', () => startPhotoMatch(o)); on('phRef', () => startPhotoHeight(o)); on('phCancel', endMode);
+  on('phOff', () => { mark(); delete o.match; changed(); });
+  if ($('phHc')) $('phHc').onchange = () => { const v = K.num($('phHc').value); mark(); if (v > 0) o.match.hc = v; else delete o.match.hc; changed(); };
+  $('muPane').querySelectorAll('[data-ph]').forEach(i => i.onchange = () => { const t = ED.sheet.types.find(x => x.id === i.dataset.ph); if (!t) return; mark(); t.ph = K.num(i.value); changed(); });
 }
 
 /* ================================================================ callouts: an enlarged crop of another drawing or photo ================================================================ */
@@ -534,7 +581,7 @@ async function chooseInset(o) {
   const f = await pickFile(); if (!f || !ED) return; const pic = await fileToPicture(f); if (!pic || !ED) return;
   const crop = await cropDialog(pic); if (!crop || !ED) return;
   const u = G.unit(ED.sheet), x0 = Math.min(o.a[0], o.b[0]), x1 = Math.max(o.a[0], o.b[0]), y0 = Math.min(o.a[1], o.b[1]), base = ED.sheet.layers[0] || { w: 1400 };
-  mark(); if (o.inset && o.inset.rot) o.inset = { ...o.inset, rot: 0 }; const w = o.inset ? o.inset.w : Math.max(260 * u, Math.min(base.w * .3, (x1 - x0) * 3)), h = w * crop.h / crop.w;
+  mark(); delete o.match; if (o.inset && o.inset.rot) o.inset = { ...o.inset, rot: 0 }; const w = o.inset ? o.inset.w : Math.max(260 * u, Math.min(base.w * .3, (x1 - x0) * 3)), h = w * crop.h / crop.w;
   o.inset = { x: o.inset ? o.inset.x : Math.min(x1 + 60 * u, Math.max(0, base.w - w - 10 * u)), y: o.inset ? o.inset.y : Math.max(10 * u, y0 - h - 50 * u), w, h };
   ED.imgs[o.id] = await blobImage(crop.blob); const path = `projects/${S.project.id}/plans/markup/${ED.sheet.id}/${o.id}-${uid().slice(0, 4)}.${/png/.test(crop.blob.type) ? 'png' : 'jpg'}`; o.inset.path = path;
   upload(path, crop.blob, url => { if (o.inset) o.inset.url = url; }); ED.sel = o.id; ED.side = 'sel'; changed();

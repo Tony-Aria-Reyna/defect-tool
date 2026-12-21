@@ -41,6 +41,42 @@ export const ratioOf = (mPerPx, mmPerPx) => mPerPx > 0 && mmPerPx > 0 ? mPerPx *
 // a round scale-bar length (1, 2 or 5 times a power of ten, in metres) close to the wanted width in pixels
 export function niceBar(mPerPx, wantPx) { if (!(mPerPx > 0)) return 0; const want = wantPx * mPerPx, p = Math.pow(10, Math.floor(Math.log10(want))); const c = [1, 2, 5, 10].map(k => k * p); return c.reduce((b, x) => Math.abs(x - want) < Math.abs(b - want) ? x : b, c[0]); }
 
+/* ---------- photos: flat ground seen in a photo, matched to the plan by four points ---------- */
+// The map that carries four plan points onto their four photo points (and every other ground point with them). Returns 9 numbers, or null if the points do not allow it.
+export function solveH(src, dst) {
+  if (!src || !dst || src.length < 4 || dst.length < 4) return null; const A = [];
+  for (let i = 0; i < 4; i++) { const [x, y] = src[i], [u, v] = dst[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]); }
+  for (let c = 0; c < 8; c++) { let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; if (Math.abs(A[p][c]) < 1e-12) return null; [A[c], A[p]] = [A[p], A[c]];
+    for (let r = 0; r < 8; r++) { if (r === c) continue; const f = A[r][c] / A[c][c]; if (f) for (let k = c; k < 9; k++) A[r][k] -= f * A[c][k]; } }
+  const h = A.map((r, i) => r[8] / r[i]); return h.every(isFinite) ? [...h, 1] : null;
+}
+export const applyH = (H, p) => { const w = H[6] * p[0] + H[7] * p[1] + H[8]; return [(H[0] * p[0] + H[1] * p[1] + H[2]) / w, (H[3] * p[0] + H[4] * p[1] + H[5]) / w, w]; };
+// the horizon in the photo: where the flat ground runs out. A line a*x + b*y + c = 0 with (a, b) of length one, or null if the photo looks straight down.
+export function horizon(H) { const a = H[3] * H[7] - H[6] * H[4], b = H[6] * H[1] - H[0] * H[7], c = H[0] * H[4] - H[3] * H[1], n = Math.hypot(a, b); return n > 1e-12 ? { a: a / n, b: b / n, c: c / n } : null; }
+// Something standing on the ground at photo point g, as tall as `ratio` times the camera's height, has its top this far towards the horizon.
+// (Something exactly as tall as the camera reaches the horizon, wherever it stands. Holds for a camera held about level.)
+export const lift = (hz, g, ratio) => { const d = hz.a * g[0] + hz.b * g[1] + hz.c; return [g[0] - hz.a * d * ratio, g[1] - hz.b * d * ratio]; };
+// the camera's height, from the foot and top of something of known height seen in the photo
+export function camHeight(hz, foot, top, h) { const d0 = hz.a * foot[0] + hz.b * foot[1] + hz.c, d1 = hz.a * top[0] + hz.b * top[1] + hz.c, r = (d0 - d1) / d0; return r > 1e-6 && isFinite(r) ? h / r : 0; }
+// The camera's height above the ground worked out from the ground map alone (in plan units), assuming an ordinary photo that has
+// not been cropped off-centre. Returns {f: focal length in pixels, h: height} or null when the four points do not pin it down.
+export function camFromH(H, iw, ih) {
+  const cx = iw / 2, cy = ih / 2, col = k => [H[k] - cx * H[6 + k], H[3 + k] - cy * H[6 + k], H[6 + k]], a = col(0), b = col(1), c = col(2);
+  const d1 = a[2] * b[2], d2 = a[2] * a[2] - b[2] * b[2], f2a = -(a[0] * b[0] + a[1] * b[1]) / d1, f2b = (b[0] * b[0] + b[1] * b[1] - a[0] * a[0] - a[1] * a[1]) / d2;
+  const scale = Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]) || 1, f2 = Math.abs(d1) * scale >= Math.abs(d2) * scale * .5 ? f2a : f2b; if (!(f2 > 0) || !isFinite(f2)) return null; const f = Math.sqrt(f2);
+  const k = v => [v[0] / f, v[1] / f, v[2]], r1 = k(a), r2 = k(b), t = k(c), l = (Math.hypot(...r1) + Math.hypot(...r2)) / 2; if (!(l > 0)) return null;
+  const n = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]], nl = Math.hypot(...n); if (!(nl > 0)) return null;
+  const h = Math.abs((n[0] * t[0] + n[1] * t[1] + n[2] * t[2]) / nl) / l; return isFinite(h) ? { f, h } : null;
+}
+// A run drawn on the plan, as it appears in the photo: pieces of {base: [...], top: [...], post: [...]}, in photo pixels.
+// Samples are taken every `step` plan units along the run (each one a post) and at its corners; parts behind the camera are left out.
+export function fenceOnPhoto(H, hz, pts, ratio, step, front) {
+  const S = []; for (let i = 0; i < pts.length; i++) { if (i) { const a = pts[i - 1], b = pts[i], d = dist(a, b), n = Math.min(300, Math.max(1, Math.round(d / (step || d / 12 || 1)))); for (let k = 1; k < n; k++) S.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, 1]); } S.push([pts[i][0], pts[i][1], 1]); }
+  const out = []; let cur = null;
+  S.forEach(q => { const g = applyH(H, q); if (!(g[2] * front > 1e-9) || !isFinite(g[0]) || !isFinite(g[1])) { cur = null; return; } if (!cur) out.push(cur = { base: [], top: [] }); cur.base.push([g[0], g[1]]); cur.top.push(lift(hz, g, ratio)); });
+  return out.filter(c => c.base.length > 1);
+}
+
 /* ---------- words and numbers ---------- */
 export const round = (n, dp) => { const k = Math.pow(10, dp || 0); return Math.round((+n || 0) * k + Number.EPSILON) / k; };
 export function fmtQty(n, dp, unit) { return (+n || 0).toLocaleString('en-NZ', { minimumFractionDigits: 0, maximumFractionDigits: dp == null ? 1 : dp }) + (unit ? ' ' + unit : ''); }
@@ -60,8 +96,8 @@ export const unitOf = t => t.unit || (t.kind === 'area' ? 'm²' : t.kind === 'co
 export const SYMBOLS = { gate: 'Gate', egress: 'Egress gate', reader: 'Card reader', bollard: 'Bollard', cctv: 'CCTV camera', north: 'North arrow' };
 // the starting list for a new sheet: colours and styles only. Rates are left blank for the user to enter.
 export const starterTypes = () => [
-  { id: 't-fence', name: 'New security fence', kind: 'len', col: '#d92d20', w: 3, dash: false, counted: true, rate: 0 },
-  { id: 't-tie', name: 'Tie-in fence', kind: 'len', col: '#f79009', w: 3, dash: false, counted: true, rate: 0 },
+  { id: 't-fence', name: 'New security fence', kind: 'len', col: '#d92d20', w: 3, dash: false, counted: true, rate: 0, ph: 2.4 },
+  { id: 't-tie', name: 'Tie-in fence', kind: 'len', col: '#f79009', w: 3, dash: false, counted: true, rate: 0, ph: 2.4 },
   { id: 't-others', name: 'Fence by others', kind: 'len', col: '#667085', w: 2, dash: true, counted: false, rate: 0 },
   { id: 't-wall', name: 'Existing wall', kind: 'len', col: '#1570ef', w: 3, dash: false, counted: false, rate: 0 },
   { id: 't-area', name: 'Area', kind: 'area', col: '#12b76a', w: 2, dash: false, counted: true, rate: 0 },
