@@ -78,6 +78,13 @@ export function solveH(src, dst) {
   const h = A.map((r, i) => r[8] / r[i]); return h.every(isFinite) ? [...h, 1] : null;
 }
 export const applyH = (H, p) => { const w = H[6] * p[0] + H[7] * p[1] + H[8]; return [(H[0] * p[0] + H[1] * p[1] + H[2]) / w, (H[3] * p[0] + H[4] * p[1] + H[5]) / w, w]; };
+// The other way: a point clicked on the photo, taken as a point on the ground, back to its place on the plan. Returns null when the
+// point is on or above the horizon (no ground there), or so close to it that a pixel in the photo is many metres on the plan.
+export function invH(H) { const [a, b, c, d, e, f, g, h, i] = H, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C; return Math.abs(det) < 1e-14 ? null : [A / det, (c * h - b * i) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, (c * d - a * f) / det, C / det, (b * g - a * h) / det, (a * e - b * d) / det]; }
+export function photoToPlan(H, hz, q, groundRef, minPx = 6) {
+  const side = hz.a * groundRef[0] + hz.b * groundRef[1] + hz.c, d = hz.a * q[0] + hz.b * q[1] + hz.c; if (!(d * side > 0) || Math.abs(d) < minPx) return null;
+  const I = invH(H); if (!I) return null; const p = applyH(I, q); return isFinite(p[0]) && isFinite(p[1]) ? [p[0], p[1]] : null;
+}
 // the horizon in the photo: where the flat ground runs out. A line a*x + b*y + c = 0 with (a, b) of length one, or null if the photo looks straight down.
 export function horizon(H) { const a = H[3] * H[7] - H[6] * H[4], b = H[6] * H[1] - H[0] * H[7], c = H[0] * H[4] - H[3] * H[1], n = Math.hypot(a, b); return n > 1e-12 ? { a: a / n, b: b / n, c: c / n } : null; }
 // Something standing on the ground at photo point g, as tall as `ratio` times the camera's height, has its top this far towards the horizon.

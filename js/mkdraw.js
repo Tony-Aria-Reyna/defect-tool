@@ -84,7 +84,8 @@ const pairs4 = f => [0, 1, 2, 3].map(i => [f[i * 2], f[i * 2 + 1]]);
 export function photoMatch(o, sheet, im) {
   const m = o.match; if (!m || !m.pl || m.pl.length < 8 || !m.ph || m.ph.length < 8) return null; const pl = pairs4(m.pl), H = K.solveH(pl, pairs4(m.ph)); if (!H) return null; const hz = K.horizon(H); if (!hz) return null;
   const c = K.centroid(pl), front = Math.sign(K.applyH(H, c)[2]) || 1, mpp = (sheet.scale || {}).mPerPx || 0, cam = im && mpp ? K.camFromH(H, im.naturalWidth || im.width, im.naturalHeight || im.height) : null, found = cam && cam.h * mpp > .8 && cam.h * mpp < 6 ? K.round(cam.h * mpp, 1) : null;
-  return { H, hz, front, found, hc: K.num(m.hc) > 0 ? K.num(m.hc) : found || 1.6 };
+  return { H, hz, front, found, ground: K.applyH(H, c),   // ground: a photo point known to be on the ground side of the horizon
+    hc: K.num(m.hc) > 0 ? K.num(m.hc) : found || 1.6 };
 }
 // the outlines on the plan that limit what shows in a matched photo, as lists of points
 export const photoAreas = o => ((o.match || {}).areas || []).map(a => { const P = []; for (let i = 0; i + 1 < (a.p || []).length; i += 2) P.push([a.p[i], a.p[i + 1]]); return P; }).filter(P => P.length > 2);

@@ -82,3 +82,9 @@ const cam = (X, Y, Z = 0, hc = 1.6, f = 3000, tilt = .12) => { const c = Math.co
   assert.deepEqual(K.clipRun(run, []), [run]); const C = K.clipRun(run, [sq]); assert.equal(C.length, 2); near(len(C), 5 + 5 + 2, 1e-9); assert.deepEqual(C[0], [[0, 5], [5, 5], [5, 10]]);
   near(len(K.clipRun(run, [sq, [[15, 12], [25, 12], [25, 20], [15, 20]]])), 12 + 5 + 3, 1e-9); assert.deepEqual(K.clipRun([[20, 20], [30, 30]], [sq]), []);
   console.log('ok  a run is cut down to the outlined area'); }
+
+{ const pl = [[100, 900], [900, 900], [700, 300], [250, 320]], ph = [[40, 700], [980, 690], [760, 420], [300, 425]], H = K.solveH(pl, ph), hz = K.horizon(H), g = K.applyH(H, K.centroid(pl));
+  for (const p of [[500, 600], [120, 880], [640, 350], [1400, 1000]]) { const q = K.applyH(H, p), b = K.photoToPlan(H, hz, q, g); assert.ok(b, 'a ground point comes back'); near(b[0], p[0], 1e-6); near(b[1], p[1], 1e-6); }
+  const d0 = hz.a * g[0] + hz.b * g[1] + hz.c, above = [g[0] - hz.a * d0 * 1.2, g[1] - hz.b * d0 * 1.2], near0 = [g[0] - hz.a * d0 * .999, g[1] - hz.b * d0 * .999];
+  assert.equal(K.photoToPlan(H, hz, above, g), null); assert.equal(K.photoToPlan(H, hz, near0, g), null);
+  console.log('ok  a point on the photo goes back to its place on the plan; none above the horizon'); }
