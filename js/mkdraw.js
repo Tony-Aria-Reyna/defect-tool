@@ -5,6 +5,8 @@ import * as K from './mkcore.js';
 import * as D from './mkdwg.js';
 
 export const unit = sheet => { const b = (sheet.layers || [])[0]; return (b ? Math.max(1, Math.max(b.w, b.h) / 1000) : 1) * (sheet.size || 1); };
+// where a symbol's picture sits: on its exact point, or pulled aside from it so it does not cover the line it belongs to
+export const symAt = o => o.off ? [o.x + o.off[0], o.y + o.off[1]] : [o.x, o.y];
 export const typeOf = (sheet, o) => (sheet.types || []).find(t => t.id === o.type);
 const FONT = 'Calibri, "Segoe UI", Arial, sans-serif';
 const rgba = (hex, a) => { const n = parseInt(String(hex || '#000').slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
@@ -195,8 +197,10 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
       if (!opt.lab) placeLabels(ctx, J, u);
     }
   } else if (o.t === 'sym') {
-    const size = (o.size || 11) * u; drawSymbol(ctx, o.sym, o.x, o.y, o.rot, size, (T || {}).col || o.col);
-    if (o.label && opt.labels !== false) tag(ctx, o.label, o.x, o.y + size * 2.1, u, (T || {}).col || '#18232f', { size: 9, border: false });
+    const size = (o.size || 11) * u, col = (T || {}).col || o.col || '#18232f', ic = symAt(o);
+    if (o.off) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, 1.1 * u); ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(ic[0], ic[1]); ctx.stroke(); ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = .8 * u; ctx.beginPath(); ctx.arc(o.x, o.y, 2.4 * u, 0, 7); ctx.fill(); ctx.stroke(); }   // pulled aside: a dot on the exact point, a leader to the symbol
+    drawSymbol(ctx, o.sym, ic[0], ic[1], o.rot, size, col); if (opt.lab) { (opt.lab.keep = opt.lab.keep || []).push([ic[0] - size * 1.3, ic[1] - size * 1.3, size * 2.6, size * 2.6], [o.x - 4 * u, o.y - 4 * u, 8 * u, 8 * u]); }
+    if (o.label && opt.labels !== false) tag(ctx, o.label, ic[0], ic[1] + size * 2.1, u, (T || {}).col || '#18232f', { size: 9, border: false });
   } else if (o.t === 'cam') {
     const col = (T || {}).col || '#0e7090', R = camRange(o, sheet, u), half = (o.fov == null ? 90 : o.fov) * Math.PI / 360, d = o.dir || 0;
     ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.arc(o.x, o.y, R, d - half, d + half); ctx.closePath(); ctx.fillStyle = rgba(col, .17); ctx.fill(); ctx.strokeStyle = rgba(col, .85); ctx.lineWidth = Math.max(1, 1.1 * u); ctx.setLineDash([5 * u, 3 * u]); ctx.stroke(); ctx.setLineDash([]);
@@ -242,7 +246,7 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
 // Measurement labels go on after every item is drawn, so no line runs over them. Totals are placed first and step along or across
 // their run to stay clear of each other; a single-length label that would land on another label is left off.
 function placeLabels(ctx, J, u) {
-  const boxes = [], pad = 3 * u, clear = b => !boxes.some(x => hits(b, x, pad));
+  const boxes = (J.keep || []).slice(), pad = 3 * u, clear = b => !boxes.some(x => hits(b, x, pad));   // keep: symbols and their exact points, which labels stay off
   J.tot.forEach(j => {
     if (j.fixed) { boxes.push(tag(ctx, j.txt, j.fixed[0], j.fixed[1], u, j.col, { size: j.size })); return; }
     const o = j.o, b0 = tagBox(ctx, j.txt, 0, 0, u, { size: j.size }); let at = null;
@@ -261,7 +265,7 @@ export function bounds(o, sheet, u, ctx) {
   if (o.pts) P = o.pts.slice(); else if (o.a) P = [o.a, o.b]; else if (o.t === 'text') { const b = ctx ? textBox(ctx, o, u) : [o.x, o.y, 100 * u, 20 * u]; P = [[b[0], b[1]], [b[0] + b[2], b[1] + b[3]]]; }
   else if (o.t === 'bar') { const m = (sheet.scale || {}).mPerPx || 0, px = m ? K.niceBar(m, 190 * u) / m : 100 * u; P = [[o.x - 8 * u, o.y - 16 * u], [o.x + px + 26 * u, o.y + 14 * u]]; }
   else if (o.t === 'cam') { const r = 14 * u; P = [[o.x - r, o.y - r], [o.x + r, o.y + r]]; }
-  else { const r = (o.size || 11) * u * 1.6; P = [[o.x - r, o.y - r], [o.x + r, o.y + r]]; }
+  else { const r = (o.size || 11) * u * 1.6, c = o.t === 'sym' ? symAt(o) : [o.x, o.y]; P = [[c[0] - r, c[1] - r], [c[0] + r, c[1] + r]]; if (o.off) P.push([o.x, o.y]); }
   if (o.t === 'callout') { const g = markGeom(o); P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(k => markWorld(g, [k[0] * g.w / 2, k[1] * g.h / 2])); }
   if (o.t === 'callout' && o.inset) { const I = o.inset; P.push([I.x, I.y], [I.x + I.w, I.y + I.h + insetLabelH(o, u)]); }
   const xs = P.map(p => p[0]), ys = P.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -287,7 +291,7 @@ export function handles(o, sheet, u) {
   else if (o.a) { H.push({ k: 'a', p: o.a }, { k: 'b', p: o.b }); if (o.t !== 'arrow') H.push({ k: 'ab', p: [o.a[0], o.b[1]] }, { k: 'ba', p: [o.b[0], o.a[1]] }); }
   if (o.t === 'callout' && o.inset) { const I = o.inset; H.push({ k: 'is', p: [I.x + I.w, I.y + I.h] }, { k: 'ir', p: [I.x + I.w / 2, I.y - 16 * u], round: true }); }
   if (o.t === 'cam') { const R = camRange(o, sheet, u), half = (o.fov == null ? 90 : o.fov) * Math.PI / 360, d = o.dir || 0; H.push({ k: 'dir', p: [o.x + Math.cos(d) * R, o.y + Math.sin(d) * R], round: true }, { k: 'fov', p: [o.x + Math.cos(d + half) * R * .8, o.y + Math.sin(d + half) * R * .8] }); }
-  if (o.t === 'sym') { const r = (o.size || 11) * u * 2.4; H.push({ k: 'rot', p: [o.x + Math.cos((o.rot || 0) - Math.PI / 2) * r, o.y + Math.sin((o.rot || 0) - Math.PI / 2) * r], round: true }); }
+  if (o.t === 'sym') { const r = (o.size || 11) * u * 2.4, c = symAt(o); H.push({ k: 'rot', p: [c[0] + Math.cos((o.rot || 0) - Math.PI / 2) * r, c[1] + Math.sin((o.rot || 0) - Math.PI / 2) * r], round: true }, { k: 'so', p: [c[0] + Math.cos(o.rot || 0) * r, c[1] + Math.sin(o.rot || 0) * r] }); }   // so: pull the symbol aside from its point
   return H;
 }
 export function moveBy(o, dx, dy) { if (o.pts) o.pts = o.pts.map(p => [p[0] + dx, p[1] + dy]); if (o.a) { o.a = [o.a[0] + dx, o.a[1] + dy]; o.b = [o.b[0] + dx, o.b[1] + dy]; } if (o.x != null) { o.x += dx; o.y += dy; } if (o.inset) { o.inset.x += dx; o.inset.y += dy; } }
