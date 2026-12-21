@@ -137,7 +137,7 @@ function makeThumb() { try { const b = ED.sheet.layers[0], im = ED.imgs[b.id]; i
 const TOOLS = [['select', '↖', 'Select', 'Select and move'], ['scale', '📐', 'Scale', 'Set the scale'], ['measure', '📏', 'Measure', 'Measure a run or an area'], ['symbol', '⛝', 'Symbol', 'Place a symbol'], ['camera', '📹', 'CCTV', 'Place a CCTV camera'], ['callout', '🔍', 'Callout', 'Callout with an enlarged detail'], null,
   ['text', 'T', 'Text', 'Text'], ['arrow', '↗', 'Arrow', 'Arrow'], ['rect', '▭', 'Box', 'Rectangle'], ['ell', '◯', 'Circle', 'Circle or ellipse'], ['cloud', '☁', 'Cloud', 'Revision cloud'], ['pen', '✎', 'Pen', 'Freehand pen'], ['hl', '▮', 'Highlight', 'Highlight']];
 const COLS = ['#d92d20', '#f79009', '#12b76a', '#1570ef', '#7a5af8', '#18232f', '#667085', '#fdb022'];
-const HINT = { select: 'Click an item to select it. Drag to move it, or drag empty space to move around. Scroll to zoom.', scale: 'Click two points a known distance apart, for example two grid lines.', measure: 'Click along the run. Double-click (or press Enter) to finish. Hold Shift for straight and 45° lines. Points snap to corners; hold Alt to stop that.', symbol: 'Click to place. Keep clicking to place more.', camera: 'Click to place a camera, then drag to aim it.', callout: 'Drag a box around the spot on the plan. You then choose the drawing or photo to enlarge.', text: 'Click where the text should start.', arrow: 'Drag from the tail to the point.', rect: 'Drag a box.', ell: 'Drag a circle or ellipse.', cloud: 'Drag a box: it is drawn as a revision cloud.', pen: 'Draw freehand.', hl: 'Drag over the part to highlight.' };
+const HINT = { select: 'Click an item to select it. Drag to move it, or drag empty space to move around. Scroll to zoom.', scale: 'Click two points a known distance apart, for example two grid lines.', measure: 'Click along the run. Double-click (or press Enter) to finish. Points snap to the ends of other runs (green square); hold Alt to stop that. Shift gives straight and 45° lines.', symbol: 'Click to place. Keep clicking to place more.', camera: 'Click to place a camera, then drag to aim it.', callout: 'Drag a box around the spot on the plan. You then choose the drawing or photo to enlarge.', text: 'Click where the text should start.', arrow: 'Drag from the tail to the point.', rect: 'Drag a box.', ell: 'Drag a circle or ellipse.', cloud: 'Drag a box: it is drawn as a revision cloud.', pen: 'Draw freehand.', hl: 'Drag over the part to highlight.' };
 
 async function openEditor(sheet) {
   if (ED) closeEditor(true);
@@ -211,6 +211,7 @@ function paint() {
     const m = (sheet.scale || {}).mPerPx; if (m && !d.crop && pts.length > 1) { const dp = sheet.dec == null ? 1 : sheet.dec, last = K.dist(pts[pts.length - 2], pts[pts.length - 1]) * m, tot = d.area ? K.polyArea(pts) * m * m : K.polyLen(pts) * m, h = pts[pts.length - 1]; ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); const sx = h[0] * v.k + v.x, sy = h[1] * v.k + v.y; G.tag(ctx, d.area ? `${K.fmtQty(tot, dp, 'm²')}` : `${K.fmtQty(last, dp, 'm')}${d.pts.length > 1 ? ' · total ' + K.fmtQty(tot, dp, 'm') : ''}`, sx + 14, sy - 22, 1, col, { size: 12 }); ctx.restore(); }
     if (d.scale && pts.length > 1) { ctx.fillStyle = col; G.arrowHead(ctx, pts[1], pts[0], 10 * px); G.arrowHead(ctx, pts[0], pts[1], 10 * px); }
   }
+  if (ED.pre && ED.tool === 'measure' && !d) { ctx.strokeStyle = '#12b76a'; ctx.lineWidth = 2 * px; ctx.strokeRect(ED.pre[0] - 7 * px, ED.pre[1] - 7 * px, 14 * px, 14 * px); }
   // the selected item: outline and grab points
   const o = selObj(); if (o && !M) { const b = G.bounds(o, sheet, u, ctx), pad = 5 * px; ctx.strokeStyle = '#1570ef'; ctx.lineWidth = 1 * px; ctx.setLineDash([4 * px, 3 * px]); ctx.strokeRect(b[0] - pad, b[1] - pad, b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad); ctx.setLineDash([]);
     G.handles(o, sheet, u).forEach(h => { ctx.fillStyle = h.round ? '#fdb022' : '#fff'; ctx.strokeStyle = '#1570ef'; ctx.lineWidth = 1.5 * px; ctx.beginPath(); if (h.round) ctx.arc(h.p[0], h.p[1], 6 * px, 0, 7); else ctx.rect(h.p[0] - 5 * px, h.p[1] - 5 * px, 10 * px, 10 * px); ctx.fill(); ctx.stroke(); }); }
@@ -232,7 +233,7 @@ function cursor() { ED.cv.style.cursor = ED.space ? 'grab' : ED.mode ? (ED.mode.
 
 /* ---------- tools ---------- */
 function setTool(t) {
-  if (ED.mode) endMode(); finishDraft(true); ED.tool = t; ED.trace = false; ED.el.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  if (ED.mode) endMode(); finishDraft(true); ED.tool = t; ED.trace = false; ED.pre = null; ED.el.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   if (t === 'measure' && !(ED.sheet.scale || {}).mPerPx) toast('Set the scale first so lengths read in metres. You can still draw now and set it after.', 5000);
   hint(HINT[t]); cursor(); optsBar(); draw();
 }
@@ -255,8 +256,13 @@ function optsBar() {
   on('moNewT', 'onclick', () => editType(null, 'len')); on('moNewS', 'onclick', () => editType(null, 'count')); on('moDone', 'onclick', () => finishDraft()); on('moTrace', 'onclick', () => { ED.trace = !ED.trace; optsBar(); hint(ED.trace ? 'Click a line on the CAD drawing. It is followed to its ends and measured.' : HINT.measure); });
 }
 // snap to the corners of runs already drawn, so adjoining fence runs meet exactly
-function snap(p) { const tol = 9 / ED.view.k; let best = null, bd = tol; ED.sheet.objs.forEach(o => { if (o.t !== 'line') return; o.pts.forEach(q => { const d = K.dist(p, q); if (d < bd) { bd = d; best = q; } }); });
-  if (!best) cadLayers().forEach(l => { const q = D.snapPoint(ED.imgs[l.id], l.dl, K.toLayer(l, p), tol / (l.s || 1)); if (!q) return; const w = K.toSheet(l, q), d = K.dist(p, w); if (d < bd) { bd = d; best = w; } });   // then the real corners of a CAD drawing
+// Snapping for measured runs. In order: the ends and corners of runs already drawn (a generous catch, so runs meet exactly),
+// then the nearest point along another run, then the real corners of a CAD drawing. `self` is a run to leave out (while one of its own corners is dragged).
+function snap(p, self) {
+  const k = ED.view.k, u = G.unit(ED.sheet), runs = ED.sheet.objs.filter(o => o.t === 'line' && o !== self); let best = null, bd = Infinity;
+  runs.forEach(o => { const T = G.typeOf(ED.sheet, o), tol = Math.max(16 / k, ((T || {}).w || 3) * u / 2 + 8 / k), n = o.pts.length; o.pts.forEach((q, i) => { const end = !o.closed && (i === 0 || i === n - 1), d = K.dist(p, q); if (d < tol && d * (end ? .6 : 1) < bd) { bd = d * (end ? .6 : 1); best = q; } }); });   // an end wins over a corner at a similar distance
+  if (!best) { bd = 10 / k; runs.forEach(o => { const pts = o.closed && o.pts.length > 2 ? [...o.pts, o.pts[0]] : o.pts; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy; if (!l2) continue; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)), q = [a[0] + t * dx, a[1] + t * dy], d = K.dist(p, q); if (d < bd) { bd = d; best = q; } } }); }
+  if (!best) { bd = 10 / k; cadLayers().forEach(l => { const q = D.snapPoint(ED.imgs[l.id], l.dl, K.toLayer(l, p), bd / (l.s || 1)); if (!q) return; const w = K.toSheet(l, q), d = K.dist(p, w); if (d < bd) { bd = d; best = w; } }); }
   ED.snapped = !!best; return best ? [best[0], best[1]] : p; }
 const cadLayers = () => ED.sheet.layers.filter(l => l.kind === 'dwg' && l.vis !== false && ED.imgs[l.id] && ED.imgs[l.id].vec);
 // Measure > Trace a drawn line: one click on a line in a CAD drawing follows it to its ends and adds it as a run
@@ -318,7 +324,7 @@ function move(e) {
   if (ED.pinch && ED.ptrs.size >= 2) { const P = [...ED.ptrs.values()], d = K.dist(P[0], P[1]), c = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2], r = ED.cv.getBoundingClientRect(); ED.view.x += c[0] - ED.pinch.c[0]; ED.view.y += c[1] - ED.pinch.c[1]; zoomAt(c[0] - r.left, c[1] - r.top, d / (ED.pinch.d || d)); ED.pinch = { d, c }; return; }
   const p = evS(e), D = ED.drag, d = ED.draft, u = G.unit(ED.sheet);
   if (d && d.pts && !D) { ED.snapped = false; let q = d.crop || d.parea || d.scale || e.altKey ? p : snap(p); d.snapped = ED.snapped; if (e.shiftKey) q = K.lock45(d.pts[d.pts.length - 1], q); d.hover = q; draw(); return; }
-  if (!D) return;
+  if (!D) { if (ED.tool === 'measure' && !ED.mode && !ED.trace && !d) { const q = e.altKey ? p : snap(p), pre = !e.altKey && ED.snapped ? q : null; if ((pre || [])[0] !== (ED.pre || [])[0] || (pre || [])[1] !== (ED.pre || [])[1]) { ED.pre = pre; draw(); } } return; }   // show where the first click will snap to
   if (D.k === 'pan') { ED.view.x = D.v.x + e.clientX - D.c[0]; ED.view.y = D.v.y + e.clientY - D.c[1]; draw(); return; }
   if (D.k === 'lmove' || D.k === 'lturn') return moveLineup(p, D);
   if (D.k === 'move') { if (!D.moved) { if (K.dist(p, D.p0) < 3 / ED.view.k) return; mark(); D.moved = true; } const dx = p[0] - D.last[0], dy = p[1] - D.last[1], o = D.o; if (D.part === 'inset') { o.inset.x += dx; o.inset.y += dy; } else if (D.part === 'mark') { o.a = [o.a[0] + dx, o.a[1] + dy]; o.b = [o.b[0] + dx, o.b[1] + dy]; } else G.moveBy(o, dx, dy); D.last = p; draw(); return; }
@@ -350,7 +356,7 @@ function dragHandle(D, p, u) {
   else if (h === 'fov') { let a = Math.atan2(p[1] - o.y, p[0] - o.x) - (o.dir || 0); a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); o.fov = Math.max(10, Math.min(360, Math.round(a * 360 / Math.PI / 5) * 5)); }
   else if (h === 'rot') o.rot = Math.atan2(p[1] - o.y, p[0] - o.x) + Math.PI / 2;
 }
-function snapOther(p, self) { const tol = 9 / ED.view.k; let best = null, bd = tol; ED.sheet.objs.forEach(o => { if (o.t !== 'line' || o === self) return; o.pts.forEach(q => { const d = K.dist(p, q); if (d < bd) { bd = d; best = q; } }); }); return best ? [best[0], best[1]] : p; }
+const snapOther = (p, self) => snap(p, self);
 function onKey(e) {
   if (!ED || $('modal').classList.contains('show')) return; const typing = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '') && !/^(range|checkbox)$/.test((e.target || {}).type || '');
   if (typing) return;
