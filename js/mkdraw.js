@@ -33,6 +33,28 @@ export function tag(ctx, text, x, y, u, col, o = {}) {
   rr(ctx, x - w / 2, y - h / 2, w, h, h * .28); ctx.fill(); if (o.border !== false) ctx.stroke();
   ctx.fillStyle = o.ink || col; ctx.fillText(text, x, y + fs * .04); ctx.restore(); return [x - w / 2, y - h / 2, w, h];
 }
+/* ---------- finishes: how a line type or area type is filled (solid, see-through, hatched, or a repeated sample image) ---------- */
+export const LOOKS = { '': 'Standard', solid: 'Solid', trans: 'Translucent', outline: 'Outline only', hatch: 'Diagonal hatch', cross: 'Cross hatch', horiz: 'Horizontal lines', vert: 'Vertical lines', dots: 'Dots', brick: 'Brick', image: 'Sample image (repeated)' };
+const TEX = new Map(), TILE = new Map(); let texReady = null; export const onTexture = f => { texReady = f; };
+function texImg(src) { let e = TEX.get(src); if (!e) { e = { im: new Image(), ok: false }; e.im.onload = () => { e.ok = true; if (texReady) texReady(); }; e.im.src = src; TEX.set(src, e); } return e.ok ? e.im : null; }
+function tile(look, col) {
+  const key = look + col; if (TILE.has(key)) return TILE.get(key); const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), L = (a, b, d, e) => { x.beginPath(); x.moveTo(a, b); x.lineTo(d, e); x.stroke(); }; x.strokeStyle = x.fillStyle = col; x.lineWidth = 5; x.lineCap = 'square';
+  if (look === 'hatch' || look === 'cross') { L(0, 64, 64, 0); L(-32, 32, 32, -32); L(32, 96, 96, 32); } if (look === 'cross') { L(0, 0, 64, 64); L(-32, 32, 32, 96); L(32, -32, 96, 32); }
+  if (look === 'horiz') L(0, 32, 64, 32); if (look === 'vert') L(32, 0, 32, 64);
+  if (look === 'dots') [[32, 32], [0, 0], [64, 0], [0, 64], [64, 64]].forEach(p => { x.beginPath(); x.arc(p[0], p[1], 7, 0, 7); x.fill(); });
+  if (look === 'brick') { x.lineWidth = 4; x.lineCap = 'butt'; L(0, 2, 64, 2); L(0, 34, 64, 34); L(16, 2, 16, 34); L(48, 34, 48, 64); L(48, 0, 48, 2); }
+  TILE.set(key, c); return c;
+}
+// how far apart the pattern repeats, in sheet pixels: a sample image repeats at its real size once the scale is set
+export function period(T, sheet, u) { const m = (sheet.scale || {}).mPerPx || 0; if (T.look === 'image') { const mm = K.num((T.tex || {}).mm) || 600; return m ? mm / 1000 / m : 60 * u; } return ({ fine: 5, coarse: 16 }[T.ps] || 9) * u * (T.look === 'brick' ? 2 : 1); }
+// the paint for a finish: a colour, or a pattern repeating every `per` pixels. undefined = the standard look; null = nothing to fill.
+export function paint(ctx, T, per) {
+  const look = T.look || '', col = T.col || '#d92d20'; if (!look) return undefined; if (look === 'solid') return col; if (look === 'trans') return rgba(col, .4); if (look === 'outline') return null;
+  const src = look === 'image' ? (T.tex && T.tex.src ? texImg(T.tex.src) : null) : tile(look, col); if (!src) return rgba(col, .25);
+  const p = ctx.createPattern(src, 'repeat'); p.setTransform(new DOMMatrix().scale(per / (src.naturalWidth || src.width))); return p;
+}
+// how wide a line type draws: its real thickness (a 200 mm wall) once the scale is set, otherwise its line weight
+export function lineW(T, sheet, u) { const m = (sheet.scale || {}).mPerPx || 0, rw = K.num((T || {}).rw); return rw > 0 && m ? rw / 1000 / m : ((T || {}).w || 3) * u; }
 export function tagBox(ctx, text, x, y, u, o = {}) { const fs = (o.size || 11) * u; ctx.save(); ctx.font = `${o.bold === false ? '' : 'bold '}${fs}px ${FONT}`; const w = ctx.measureText(text).width + fs * .7, h = fs * 1.35; ctx.restore(); return [x - w / 2, y - h / 2, w, h]; }
 // which measurements print on the plan: 'all' (each length and the total), 'totals', or 'off'
 export const measOf = sheet => sheet.meas || (sheet.segLabels === false ? 'totals' : 'all');
@@ -131,8 +153,13 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
   if (o.t === 'line') {
     const col = (T || {}).col || '#d92d20', w = ((T || {}).w || 3) * u, area = T && T.kind === 'area', pts = o.pts, path = K.pathOf(o, area); if (!pts.length) { ctx.restore(); return; }
     ctx.beginPath(); path.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-    if (area && pts.length > 2) { ctx.fillStyle = rgba(col, .16); ctx.fill(); }
-    ctx.strokeStyle = col; ctx.lineWidth = w; if (T && T.dash) ctx.setLineDash([w * 3, w * 2.2]); ctx.stroke(); ctx.setLineDash([]);
+    const look = (T || {}).look || '', P = look ? paint(ctx, T, period(T, sheet, u)) : undefined, W = area ? w : lineW(T, sheet, u), band = !area && K.num((T || {}).rw) > 0 && m > 0;
+    if (area && pts.length > 2) { const f = look ? P : rgba(col, .16); if (f) { ctx.fillStyle = f; ctx.fill(); } }
+    if (band) { ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; }
+    if (area || !band || !look || look === 'solid') { ctx.strokeStyle = col; ctx.lineWidth = W; if (T && T.dash) ctx.setLineDash([w * 3, w * 2.2]); ctx.stroke(); ctx.setLineDash([]); }
+    else if (look === 'trans') { ctx.strokeStyle = P; ctx.lineWidth = W; ctx.stroke(); }
+    else { const e = Math.max(.6 * u, Math.min(W * .1, 1.3 * u)); ctx.strokeStyle = col; ctx.lineWidth = W; ctx.stroke(); if (W > 2 * e) { ctx.strokeStyle = '#fff'; ctx.lineWidth = W - 2 * e; ctx.stroke(); if (P) { ctx.strokeStyle = P; ctx.stroke(); } } }   // a wall: two edges with the finish between
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (opt.labels !== false && pts.length > 1) {
       const unitTxt = area ? 'm²' : 'm', mode = measOf(sheet), J = opt.lab || { tot: [], seg: [] };
       if (area) { if (pts.length > 2 && showsLen(sheet, o)) { const c = K.centroid(pts), q = K.polyArea(path) * m * m, x = c[0] + ((o.lo || [0, 0])[0]), y = c[1] + ((o.lo || [0, 0])[1]), txt = m ? K.fmtQty(K.round(q, dp), dp, unitTxt) : 'Set the scale'; J.tot.push({ fixed: [x, y], txt, col, size: 10.5 }); } }
@@ -219,7 +246,7 @@ export function bounds(o, sheet, u, ctx) {
 const inBox = (p, r, t) => p[0] >= r[0] - t && p[0] <= r[0] + r[2] + t && p[1] >= r[1] - t && p[1] <= r[1] + r[3] + t;
 export function hit(o, p, tol, sheet, u, ctx) {
   const T = typeOf(sheet, o);
-  if (o.t === 'line') { const pts = K.pathOf(o, T && T.kind === 'area'); for (let i = 1; i < pts.length; i++) if (K.segDist(p, pts[i - 1], pts[i]) <= tol + ((T || {}).w || 3) * u / 2) return true; if (T && T.kind === 'area' && o.pts.length > 2 && K.inPoly(p, pts)) return true; if (!(T && T.kind === 'area') && o.pts.length > 1 && showsLen(sheet, o)) { const a = totalAt(o, u); if (Math.abs(p[0] - a[0]) < 34 * u && Math.abs(p[1] - a[1]) < 10 * u) return true; } return false; }
+  if (o.t === 'line') { const pts = K.pathOf(o, T && T.kind === 'area'); for (let i = 1; i < pts.length; i++) if (K.segDist(p, pts[i - 1], pts[i]) <= tol + lineW(T, sheet, u) / 2) return true; if (T && T.kind === 'area' && o.pts.length > 2 && K.inPoly(p, pts)) return true; if (!(T && T.kind === 'area') && o.pts.length > 1 && showsLen(sheet, o)) { const a = totalAt(o, u); if (Math.abs(p[0] - a[0]) < 34 * u && Math.abs(p[1] - a[1]) < 10 * u) return true; } return false; }
   if (o.t === 'pen') { for (let i = 1; i < o.pts.length; i++) if (K.segDist(p, o.pts[i - 1], o.pts[i]) <= tol + (o.w || 2.5) * u) return true; return false; }
   if (o.t === 'arrow') return K.segDist(p, o.a, o.b) <= tol + (o.w || 2.5) * u;
   if (o.t === 'hl') { const r = norm(o.a, o.b); return inBox(p, r, tol); }
@@ -258,6 +285,7 @@ export function legendRows(sheet, withCost) {
 function swatch(ctx, r, x, y, w, h) {
   ctx.save(); ctx.lineCap = 'round';
   if (r.kind === 'count') drawSymbol(ctx, r.sym || 'bollard', x + w / 2, y + h / 2, 0, h * .3, r.col);
+  else if (r.look && (r.kind === 'area' || K.num(r.rw) > 0)) { const P = paint(ctx, r, r.look === 'image' ? h * .8 : h * (r.look === 'brick' ? .5 : .28)), X = x + w * .1, Y = y + h * .18, Wd = w * .8, Hd = h * .64; ctx.fillStyle = '#fff'; ctx.fillRect(X, Y, Wd, Hd); if (P) { ctx.save(); ctx.translate(X, Y); ctx.fillStyle = P; ctx.fillRect(0, 0, Wd, Hd); ctx.restore(); } ctx.strokeStyle = r.col; ctx.lineWidth = h * .07; ctx.strokeRect(X, Y, Wd, Hd); }
   else if (r.kind === 'area') { ctx.fillStyle = rgba(r.col, .2); ctx.strokeStyle = r.col; ctx.lineWidth = h * .1; ctx.fillRect(x + w * .15, y + h * .2, w * .7, h * .6); ctx.strokeRect(x + w * .15, y + h * .2, w * .7, h * .6); }
   else { ctx.strokeStyle = r.col; ctx.lineWidth = Math.max(1.5, h * .07 * (r.w || 3)); if (r.dash) ctx.setLineDash([h * .32, h * .22]); ctx.beginPath(); ctx.moveTo(x + w * .08, y + h / 2); ctx.lineTo(x + w * .92, y + h / 2); ctx.stroke(); }
   ctx.restore();

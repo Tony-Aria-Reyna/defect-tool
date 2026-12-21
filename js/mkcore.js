@@ -170,7 +170,7 @@ export function schedule(sheet) {
     const parts = mine.map(o => qtyOf(o, t, m)), known = parts.every(q => q != null);
     const qty = known ? round(parts.reduce((a, b) => a + round(b, t.kind === 'count' ? 0 : dp), 0), dp) : null;   // each run is rounded as it is labelled, so the total matches the labels on the sheet
     const counted = t.counted !== false, rate = num(t.rate);
-    rows.push({ id: t.id, name: t.name, kind: t.kind, unit: unitOf(t), n: mine.length, qty, rate, counted, amount: counted && qty != null ? qty * rate : 0, col: t.col, w: t.w, dash: !!t.dash, sym: t.sym || '', parts: known ? parts.map(q => round(q, t.kind === 'count' ? 0 : dp)) : [],
+    rows.push({ id: t.id, name: t.name, kind: t.kind, unit: unitOf(t), n: mine.length, qty, rate, counted, amount: counted && qty != null ? qty * rate : 0, col: t.col, w: t.w, dash: !!t.dash, sym: t.sym || '', look: t.look || '', rw: t.rw || 0, ps: t.ps || '', tex: t.tex || null, parts: known ? parts.map(q => round(q, t.kind === 'count' ? 0 : dp)) : [],
       runs: known && t.kind === 'len' ? mine.map(o => o.curve ? [round(polyLen(pathOf(o)) * m, dp)] : segLens(pathOf(o)).map(d => round(d * m, dp))) : [] });
   });
   const extras = (sheet.extras || []).filter(x => x && (x.desc || num(x.qty) || num(x.rate))).map(x => ({ desc: x.desc || '', unit: x.unit || '', qty: num(x.qty), rate: num(x.rate), amount: num(x.qty) * num(x.rate) }));
