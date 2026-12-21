@@ -66,6 +66,11 @@ export function textBox(ctx, o, u) { const fs = (o.size || 14) * u; ctx.save(); 
 // the point on a box's edge nearest to where a leader line should leave it
 const edgePoint = (r, p) => { const cx = r[0] + r[2] / 2, cy = r[1] + r[3] / 2, dx = p[0] - cx, dy = p[1] - cy; if (!dx && !dy) return [cx, cy]; const k = Math.min(Math.abs(dx) > 1e-9 ? r[2] / 2 / Math.abs(dx) : 1e9, Math.abs(dy) > 1e-9 ? r[3] / 2 / Math.abs(dy) : 1e9); return [cx + dx * k, cy + dy * k]; };
 export const insetLabelH = (o, u) => o.label ? 20 * u : 0;
+// A callout's detail picture can be turned inside its frame. The frame is the upright box round the turned picture.
+// the size the picture itself is drawn at, given its frame and turn
+export function insetDrawn(I, im) { const c = Math.abs(Math.cos(I.rot || 0)), s = Math.abs(Math.sin(I.rot || 0)), ar = (im.naturalHeight || im.height) / (im.naturalWidth || im.width), dw = I.w / (c + ar * s); return [dw, dw * ar]; }
+// turn the picture to a new angle: it keeps its size and its centre, and the frame is refitted round it
+export function insetTurn(I, im, rot) { const [dw, dh] = insetDrawn(I, im), cx = I.x + I.w / 2, cy = I.y + I.h / 2, c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot)), w = dw * c + dh * s, h = dw * s + dh * c; return { ...I, rot, w, h, x: cx - w / 2, y: cy - h / 2 }; }
 
 export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
   const T = typeOf(sheet, o), m = (sheet.scale || {}).mPerPx || 0, dp = sheet.dec == null ? 1 : sheet.dec; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -116,7 +121,8 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
     ctx.setLineDash([lw * 3, lw * 2]); if (o.shape === 'circ') { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 7); ctx.stroke(); } else ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
     if (o.tag) tag(ctx, o.tag, x + w / 2, y - 11 * u, u, col, { size: 10, fill: col, ink: '#fff', border: false });
     if (I) { const im = imgs[o.id], lh = insetLabelH(o, u); ctx.fillStyle = '#fff'; ctx.fillRect(I.x, I.y, I.w, I.h + lh);
-      if (im) ctx.drawImage(im, I.x, I.y, I.w, I.h); else { ctx.fillStyle = '#eef1f4'; ctx.fillRect(I.x, I.y, I.w, I.h); }
+      if (im && I.rot) { const [dw, dh] = insetDrawn(I, im); ctx.save(); ctx.beginPath(); ctx.rect(I.x, I.y, I.w, I.h); ctx.clip(); ctx.translate(I.x + I.w / 2, I.y + I.h / 2); ctx.rotate(I.rot); ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh); ctx.restore(); }
+      else if (im) ctx.drawImage(im, I.x, I.y, I.w, I.h); else { ctx.fillStyle = '#eef1f4'; ctx.fillRect(I.x, I.y, I.w, I.h); }
       if (lh) { ctx.fillStyle = col; ctx.fillRect(I.x, I.y + I.h, I.w, lh); ctx.fillStyle = '#fff'; let fs = 11.5 * u; ctx.font = `bold ${fs}px ${FONT}`; const tw = ctx.measureText(o.label).width; if (tw > I.w - 8 * u) { fs *= (I.w - 8 * u) / tw; ctx.font = `bold ${fs}px ${FONT}`; } ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(o.label, I.x + 4 * u, I.y + I.h + lh / 2 + u * .4); }
       ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.strokeRect(I.x, I.y, I.w, I.h + lh); }
   } else if (o.t === 'bar') {
@@ -154,7 +160,7 @@ export function handles(o, sheet, u) {
   const H = [];
   if (o.t === 'line') { o.pts.forEach((p, i) => H.push({ k: 'v' + i, p })); const T = typeOf(sheet, o); if (!(T && T.kind === 'area') && o.pts.length > 1) { const a = totalAt(o, u); H.push({ k: 'lo', p: [a[0], a[1] - 15 * u], round: true }); } }
   else if (o.a) { H.push({ k: 'a', p: o.a }, { k: 'b', p: o.b }); if (o.t !== 'arrow') H.push({ k: 'ab', p: [o.a[0], o.b[1]] }, { k: 'ba', p: [o.b[0], o.a[1]] }); }
-  if (o.t === 'callout' && o.inset) { const I = o.inset; H.push({ k: 'is', p: [I.x + I.w, I.y + I.h] }); }
+  if (o.t === 'callout' && o.inset) { const I = o.inset; H.push({ k: 'is', p: [I.x + I.w, I.y + I.h] }, { k: 'ir', p: [I.x + I.w / 2, I.y - 16 * u], round: true }); }
   if (o.t === 'cam') { const R = camRange(o, sheet, u), half = (o.fov == null ? 90 : o.fov) * Math.PI / 360, d = o.dir || 0; H.push({ k: 'dir', p: [o.x + Math.cos(d) * R, o.y + Math.sin(d) * R], round: true }, { k: 'fov', p: [o.x + Math.cos(d + half) * R * .8, o.y + Math.sin(d + half) * R * .8] }); }
   if (o.t === 'sym') { const r = (o.size || 11) * u * 2.4; H.push({ k: 'rot', p: [o.x + Math.cos((o.rot || 0) - Math.PI / 2) * r, o.y + Math.sin((o.rot || 0) - Math.PI / 2) * r], round: true }); }
   return H;
