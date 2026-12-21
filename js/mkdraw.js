@@ -53,6 +53,16 @@ export function paint(ctx, T, per) {
   const src = look === 'image' ? (T.tex && T.tex.src ? texImg(T.tex.src) : null) : tile(look, col); if (!src) return rgba(col, .25);
   const p = ctx.createPattern(src, 'repeat'); p.setTransform(new DOMMatrix().scale(per / (src.naturalWidth || src.width))); return p;
 }
+// A finish laid on a standing panel in a matched photo. Each panel between two posts is cut into strips and the pattern is set on each
+// strip by its own slant, which follows the perspective closely enough. s0/s1: distance along the run (plan pixels); Hp: height (plan pixels).
+function panelFinish(ctx, T, per, g0, g1, t0, t1, s0, s1, Hp) {
+  const look = T.look || '', src = look === 'image' ? (T.tex && T.tex.src ? texImg(T.tex.src) : null) : ['hatch', 'cross', 'horiz', 'vert', 'dots', 'brick'].includes(look) ? tile(look, T.col || '#d92d20') : null; if (!src || !(s1 > s0) || !(Hp > 0)) return false;
+  const k = per / (src.naturalWidth || src.width), N = 4, mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], pat = ctx.createPattern(src, 'repeat');
+  for (let i = 0; i < N; i++) { const a = i / N, b = (i + 1) / N, ga = mix(g0, g1, a), gb = mix(g0, g1, b), ta = mix(t0, t1, a), tb = mix(t0, t1, b), sa = s0 + (s1 - s0) * a, ds = (s1 - s0) / N, X = [(gb[0] - ga[0]) / ds, (gb[1] - ga[1]) / ds], Y = [(ta[0] - ga[0]) / Hp, (ta[1] - ga[1]) / Hp];
+    pat.setTransform(new DOMMatrix([k * X[0], k * X[1], -k * Y[0], -k * Y[1], ga[0] - sa * X[0] + Hp * Y[0], ga[1] - sa * X[1] + Hp * Y[1]]));
+    const ex = mix(ga, gb, 1.04), et = mix(ta, tb, 1.04); ctx.beginPath(); ctx.moveTo(ga[0], ga[1]); ctx.lineTo(ex[0], ex[1]); ctx.lineTo(et[0], et[1]); ctx.lineTo(ta[0], ta[1]); ctx.closePath(); ctx.fillStyle = pat; ctx.fill(); }   // a hair of overlap hides the joins
+  return true;
+}
 // how wide a line type draws: its real thickness (a 200 mm wall) once the scale is set, otherwise its line weight
 export function lineW(T, sheet, u) { const m = (sheet.scale || {}).mPerPx || 0, rw = K.num((T || {}).rw); return rw > 0 && m ? rw / 1000 / m : ((T || {}).w || 3) * u; }
 export function tagBox(ctx, text, x, y, u, o = {}) { const fs = (o.size || 11) * u; ctx.save(); ctx.font = `${o.bold === false ? '' : 'bold '}${fs}px ${FONT}`; const w = ctx.measureText(text).width + fs * .7, h = fs * 1.35; ctx.restore(); return [x - w / 2, y - h / 2, w, h]; }
@@ -118,8 +128,11 @@ function photoFences(ctx, o, sheet, im, u) {
   const off = o.match.off || [], areas = photoAreas(o);
   (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len' || off.includes(T.id)) return; const ht = K.num(T.ph), pts = K.pathOf(r);
     K.clipRun(pts, areas).flatMap(part => K.fenceOnPhoto(P.H, P.hz, part, ht / P.hc, mpp ? 2.5 / mpp : 0, P.front)).forEach(pc => { const B = pc.base.map(M.toSheet), Tp = pc.top.map(M.toSheet), line = A => { ctx.beginPath(); A.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
-      if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); ctx.fillStyle = rgba(T.col, .22); ctx.fill();
-        ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke();   // posts
+      if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); const lk = T.look || '', pat = mpp && lk && !['solid', 'trans', 'outline'].includes(lk);
+        if (lk !== 'outline') { ctx.fillStyle = lk === 'solid' ? rgba(T.col, .92) : lk === 'trans' ? rgba(T.col, .4) : pat ? (lk === 'image' ? '#fff' : rgba('#ffffff', .55)) : rgba(T.col, .22); ctx.fill(); }
+        if (pat) { const per = period(T, sheet, u), Hp = ht / mpp; for (let i = 1; i < B.length; i++) panelFinish(ctx, T, per, B[i - 1], B[i], Tp[i - 1], Tp[i], pc.s[i - 1], pc.s[i], Hp); }
+        if (!lk) { ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke(); }   // posts, for a plain fence; a wall with a finish has none
+        else { ctx.strokeStyle = T.col; ctx.lineWidth = lw * .6; [0, B.length - 1].forEach(i => { ctx.beginPath(); ctx.moveTo(B[i][0], B[i][1]); ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.stroke(); }); }
         ctx.strokeStyle = T.col; ctx.lineWidth = lw; line(Tp); ctx.stroke(); }
       ctx.strokeStyle = T.col; ctx.lineWidth = ht > 0 ? lw * .7 : lw; if (T.dash) ctx.setLineDash([lw * 3, lw * 2]); line(B); ctx.stroke(); ctx.setLineDash([]); }); });
   // gates, bollards, card readers and cameras placed on the plan stand up in the photo too
