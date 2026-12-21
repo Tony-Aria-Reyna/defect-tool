@@ -129,7 +129,7 @@ function photoFences(ctx, o, sheet, im, u) {
   (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len' || off.includes(T.id)) return; const ht = K.num(T.ph), pts = K.pathOf(r);
     K.clipRun(pts, areas).flatMap(part => K.fenceOnPhoto(P.H, P.hz, part, ht / P.hc, mpp ? 2.5 / mpp : 0, P.front)).forEach(pc => { const B = pc.base.map(M.toSheet), Tp = pc.top.map(M.toSheet), line = A => { ctx.beginPath(); A.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
       if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); const lk = T.look || '', pat = mpp && lk && !['solid', 'trans', 'outline'].includes(lk);
-        if (lk !== 'outline') { ctx.fillStyle = lk === 'solid' ? rgba(T.col, .92) : lk === 'trans' ? rgba(T.col, .4) : pat ? (lk === 'image' ? '#fff' : rgba('#ffffff', .55)) : rgba(T.col, .22); ctx.fill(); }
+        if (lk !== 'outline') { ctx.fillStyle = lk === 'solid' ? rgba(T.col, .92) : lk === 'trans' ? rgba(T.col, .4) : pat ? (lk === 'image' ? ((T.tex || {}).clear ? 'rgba(0,0,0,0)' : '#fff') : rgba('#ffffff', .55)) : rgba(T.col, .22); ctx.fill(); }
         if (pat) { const per = period(T, sheet, u), Hp = ht / mpp; for (let i = 1; i < B.length; i++) panelFinish(ctx, T, per, B[i - 1], B[i], Tp[i - 1], Tp[i], pc.s[i - 1], pc.s[i], Hp); }
         if (!lk) { ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke(); }   // posts, for a plain fence; a wall with a finish has none
         else { ctx.strokeStyle = T.col; ctx.lineWidth = lw * .6; [0, B.length - 1].forEach(i => { ctx.beginPath(); ctx.moveTo(B[i][0], B[i][1]); ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.stroke(); }); }
@@ -171,6 +171,7 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
     if (band) { ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; }
     if (area || !band || !look || look === 'solid') { ctx.strokeStyle = col; ctx.lineWidth = W; if (T && T.dash) ctx.setLineDash([w * 3, w * 2.2]); ctx.stroke(); ctx.setLineDash([]); }
     else if (look === 'trans') { ctx.strokeStyle = P; ctx.lineWidth = W; ctx.stroke(); }
+    else if (look === 'image' && (T.tex || {}).clear) { ctx.strokeStyle = P; ctx.lineWidth = W; ctx.stroke(); }   // a see-through sample (mesh): the plan shows between the bars
     else { const e = Math.max(.6 * u, Math.min(W * .1, 1.3 * u)); ctx.strokeStyle = col; ctx.lineWidth = W; ctx.stroke(); if (W > 2 * e) { ctx.strokeStyle = '#fff'; ctx.lineWidth = W - 2 * e; ctx.stroke(); if (P) { ctx.strokeStyle = P; ctx.stroke(); } } }   // a wall: two edges with the finish between
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (opt.labels !== false && pts.length > 1) {
