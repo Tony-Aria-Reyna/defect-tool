@@ -171,7 +171,7 @@ export function insetDrawn(I, im) { const c = Math.abs(Math.cos(I.rot || 0)), s 
 export function insetTurn(I, im, rot) { const [dw, dh] = insetDrawn(I, im), cx = I.x + I.w / 2, cy = I.y + I.h / 2, c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot)), w = dw * c + dh * s, h = dw * s + dh * c; return { ...I, rot, w, h, x: cx - w / 2, y: cy - h / 2 }; }
 
 export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
-  const T = typeOf(sheet, o), m = (sheet.scale || {}).mPerPx || 0, dp = sheet.dec == null ? 1 : sheet.dec; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const T = typeOf(sheet, o), m = (sheet.scale || {}).mPerPx || 0, dp = sheet.dec == null ? 1 : sheet.dec; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; if (opt.ghost && opt.ghost === o.id) ctx.globalAlpha = .35;   // the item being placed is faint, so the plan under it stays readable
   if (o.t === 'line') {
     const col = (T || {}).col || '#d92d20', w = ((T || {}).w || 3) * u, area = T && T.kind === 'area', pts = o.pts, path = K.pathOf(o, area); if (!pts.length) { ctx.restore(); return; }
     ctx.beginPath(); path.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
@@ -253,7 +253,7 @@ function placeLabels(ctx, J, u) {
   J.seg.forEach(j => { const O = { size: 8.5, border: false, bold: false }, b0 = tagBox(ctx, j.txt, 0, 0, u, O); if (j.d < b0[2] * 1.25) return; const n = [(j.b[1] - j.a[1]) / j.d, -(j.b[0] - j.a[0]) / j.d], mx = (j.a[0] + j.b[0]) / 2, my = (j.a[1] + j.b[1]) / 2, off = Math.abs(n[0]) * b0[2] / 2 + Math.abs(n[1]) * b0[3] / 2 + j.w / 2 + 3 * u;
     for (const sd of [-1, 1]) { const x = mx + n[0] * off * sd, y = my + n[1] * off * sd, b = [x - b0[2] / 2, y - b0[3] / 2, b0[2], b0[3]]; if (clear(b)) { boxes.push(tag(ctx, j.txt, x, y, u, j.col, O)); return; } } });
 }
-export function drawObjs(ctx, sheet, imgs, u, opt = {}) { const lab = { tot: [], seg: [] }; (sheet.objs || []).forEach(o => drawObj(ctx, o, sheet, imgs, u, { ...opt, lab })); if (opt.labels !== false) placeLabels(ctx, lab, u); }
+export function drawObjs(ctx, sheet, imgs, u, opt = {}) { const lab = { tot: [], seg: [] }; (sheet.objs || []).forEach(o => drawObj(ctx, o, sheet, imgs, u, { ...opt, lab })); if (opt.labels !== false && !opt.quiet) placeLabels(ctx, lab, u); }   // quiet: measurements step aside while an item is being placed
 
 /* ---------- picking and handles ---------- */
 export function bounds(o, sheet, u, ctx) {

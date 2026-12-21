@@ -137,7 +137,7 @@ function makeThumb() { try { const b = ED.sheet.layers[0], im = ED.imgs[b.id]; i
 const TOOLS = [['select', '↖', 'Select', 'Select and move'], ['scale', '📐', 'Scale', 'Set the scale'], ['measure', '📏', 'Measure', 'Measure a run or an area'], ['symbol', '⛝', 'Symbol', 'Place a symbol'], ['camera', '📹', 'CCTV', 'Place a CCTV camera'], ['callout', '🔍', 'Callout', 'Callout with an enlarged detail'], null,
   ['text', 'T', 'Text', 'Text'], ['arrow', '↗', 'Arrow', 'Arrow'], ['rect', '▭', 'Box', 'Rectangle'], ['ell', '◯', 'Circle', 'Circle or ellipse'], ['cloud', '☁', 'Cloud', 'Revision cloud'], ['pen', '✎', 'Pen', 'Freehand pen'], ['hl', '▮', 'Highlight', 'Highlight']];
 const COLS = ['#d92d20', '#f79009', '#12b76a', '#1570ef', '#7a5af8', '#18232f', '#667085', '#fdb022'];
-const HINT = { select: 'Click an item to select it. Drag to move it, or drag empty space to move around. Scroll to zoom.', scale: 'Click two points a known distance apart, for example two grid lines.', measure: 'Click along the run. Double-click (or press Enter) to finish. Points snap to the ends of other runs (green square); hold Alt to stop that. Shift gives straight and 45° lines.', symbol: 'Click to place. Keep clicking to place more.', camera: 'Click to place a camera, then drag to aim it.', callout: 'Drag a box around the spot on the plan. You then choose the drawing or photo to enlarge.', text: 'Click where the text should start.', arrow: 'Drag from the tail to the point.', rect: 'Drag a box.', ell: 'Drag a circle or ellipse.', cloud: 'Drag a box: it is drawn as a revision cloud.', pen: 'Draw freehand.', hl: 'Drag over the part to highlight.' };
+const HINT = { select: 'Click an item to select it. Drag to move it, or drag empty space to move around. Scroll to zoom.', scale: 'Click two points a known distance apart, for example two grid lines.', measure: 'Click along the run. Double-click (or press Enter) to finish. Points snap to the ends of other runs (green square); hold Alt to stop that. Shift gives straight and 45° lines.', symbol: 'Click to place: the cross marks the exact point and the glass shows the plan under it. It snaps onto a fence run (green); hold Alt to place freely. Measurements hide while you place.', camera: 'Click to place a camera, then drag to aim it.', callout: 'Drag a box around the spot on the plan. You then choose the drawing or photo to enlarge.', text: 'Click where the text should start.', arrow: 'Drag from the tail to the point.', rect: 'Drag a box.', ell: 'Drag a circle or ellipse.', cloud: 'Drag a box: it is drawn as a revision cloud.', pen: 'Draw freehand.', hl: 'Drag over the part to highlight.' };
 
 async function openEditor(sheet) {
   if (ED) closeEditor(true);
@@ -202,7 +202,7 @@ function paint() {
   const { ctx, cv, sheet, view: v, dpr } = ED, u = G.unit(sheet), px = 1 / v.k; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#e9edf1'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(dpr * v.k, 0, 0, dpr * v.k, dpr * v.x, dpr * v.y); ctx.imageSmoothingQuality = 'high';
   const M = ED.mode; G.drawLayers(ctx, sheet, ED.imgs, { whole: M && M.layer ? M.layer : null, hair: 1.05 * px, minText: 5 * px });
-  G.drawObjs(ctx, sheet, ED.imgs, u, {});
+  G.drawObjs(ctx, sheet, ED.imgs, u, ED.aim ? { quiet: true, ghost: ED.aim.id } : {});
   const d = ED.draft; if (d && d.obj) G.drawObj(ctx, d.obj, sheet, ED.imgs, u, {});
   if (d && d.pts && d.pts.length) {   // a run being drawn, or a crop outline, with the rubber band to the cursor
     const raw = d.hover ? [...d.pts, d.hover] : d.pts, pts = d.curve ? K.smooth(raw, false) : raw, col = d.col || '#d92d20'; ctx.strokeStyle = col; ctx.lineWidth = 2 * px; ctx.setLineDash(d.crop ? [6 * px, 4 * px] : []); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); if (d.close && pts.length > 2) ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
@@ -224,6 +224,17 @@ function paint() {
   if (M && M.layer) { const l = layerBy(M.layer); if (l) { const C = K.layerCorners(l); ctx.strokeStyle = '#1570ef'; ctx.lineWidth = 1.5 * px; ctx.setLineDash([7 * px, 5 * px]); ctx.beginPath(); C.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
       ctx.strokeStyle = '#d92d20'; (l.clips || []).forEach(c => { ctx.beginPath(); c.map(p => K.toSheet(l, p)).forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke(); }); ctx.setLineDash([]);
       if (M.pivot) pin(ctx, M.pivot, px, '#d92d20', '📌'); (M.pair || []).forEach((p, i) => pin(ctx, i % 2 ? p : K.toSheet(l, p), px, i % 2 ? '#12b76a' : '#1570ef', String(Math.floor(i / 2) + 1))); } }
+  drawAim();
+}
+// While a symbol or camera is being placed or moved: a cross on the exact point, and a magnifying glass beside it showing the plan
+// under that point three times larger. Drawn last, straight onto the screen pixels.
+function drawAim() {
+  const A = ED.aim; if (!A) return; const ctx = ED.ctx, cv = ED.cv, v = ED.view, dpr = ED.dpr || 1, X = (A.p[0] * v.k + v.x) * dpr, Y = (A.p[1] * v.k + v.y) * dpr, R = 78 * dpr, Z = 3, half = R / Z;
+  const lx = X + R + 46 * dpr < cv.width ? X + R + 46 * dpr : X - R - 46 * dpr, ly = Math.max(R + 6 * dpr, Math.min(cv.height - R - 6 * dpr, Y - R * .7)), col = A.snapped ? '#12b76a' : '#d92d20';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath(); ctx.arc(lx, ly, R, 0, 7); ctx.clip(); ctx.fillStyle = '#fff'; ctx.fillRect(lx - R, ly - R, 2 * R, 2 * R); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(cv, X - half, Y - half, 2 * half, 2 * half, lx - R, ly - R, 2 * R, 2 * R);
+  ctx.strokeStyle = col; ctx.lineWidth = 1.2 * dpr; ctx.beginPath(); ctx.moveTo(lx - R, ly); ctx.lineTo(lx - 6 * dpr, ly); ctx.moveTo(lx + 6 * dpr, ly); ctx.lineTo(lx + R, ly); ctx.moveTo(lx, ly - R); ctx.lineTo(lx, ly - 6 * dpr); ctx.moveTo(lx, ly + 6 * dpr); ctx.lineTo(lx, ly + R); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.arc(lx, ly, R, 0, 7); ctx.stroke(); ctx.strokeStyle = '#18232f'; ctx.lineWidth = 1 * dpr; ctx.beginPath(); ctx.arc(lx, ly, R + 2 * dpr, 0, 7); ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = 1.4 * dpr; ctx.beginPath(); [[-22, 0, -5, 0], [5, 0, 22, 0], [0, -22, 0, -5], [0, 5, 0, 22]].forEach(s => { ctx.moveTo(X + s[0] * dpr, Y + s[1] * dpr); ctx.lineTo(X + s[2] * dpr, Y + s[3] * dpr); }); ctx.stroke(); if (A.snapped) { ctx.beginPath(); ctx.arc(X, Y, 8 * dpr, 0, 7); ctx.stroke(); } ctx.restore();
 }
 function pin(ctx, p, px, col, t) { ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * px; ctx.beginPath(); ctx.arc(p[0], p[1], 9 * px, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * px}px Calibri, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if (!/📌/.test(t)) ctx.fillText(t, p[0], p[1] + px * .5); else { ctx.beginPath(); ctx.arc(p[0], p[1], 3 * px, 0, 7); ctx.fill(); } }
 const layerBy = id => ED.sheet.layers.find(l => l.id === id);
@@ -232,7 +243,7 @@ function hint(t) { const h = $('muHint'); if (!h) return; h.textContent = t || '
 function cursor() { ED.cv.style.cursor = ED.space ? 'grab' : ED.mode ? (ED.mode.sub || ED.mode.photo ? 'crosshair' : 'move') : ED.tool === 'select' ? 'default' : 'crosshair'; }
 
 /* ---------- tools ---------- */
-function setTool(t) {
+function setTool(t) { if (ED) ED.aim = null;
   if (ED.mode) endMode(); finishDraft(true); ED.tool = t; ED.trace = false; ED.pre = null; ED.el.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   if (t === 'measure' && !(ED.sheet.scale || {}).mPerPx) toast('Set the scale first so lengths read in metres. You can still draw now and set it after.', 5000);
   hint(HINT[t]); cursor(); optsBar(); draw();
@@ -293,7 +304,7 @@ function wireCanvas() {
   cv.addEventListener('dblclick', e => { if (ED.draft && ED.draft.pts) { if (ED.draft.pts.length > 1 && K.dist(ED.draft.pts[ED.draft.pts.length - 1], ED.draft.pts[ED.draft.pts.length - 2]) < 4 / ED.view.k) ED.draft.pts.pop(); finishDraft(); return; } const o = selObj(); if (o && o.t === 'text') editText(o);
     if (o && o.t === 'line' && ED.tool === 'select' && !ED.mode) { const r = cv.getBoundingClientRect(), p = [(e.clientX - r.left - ED.view.x) / ED.view.k, (e.clientY - r.top - ED.view.y) / ED.view.k], i = o.pts.findIndex(q => K.dist(q, p) <= 9 / ED.view.k), T = G.typeOf(ED.sheet, o), min = T && T.kind === 'area' ? 3 : 2;   // double-click a point to remove it
       if (i >= 0) { if (o.pts.length <= min) return toast(min === 3 ? 'An area needs at least three points.' : 'A run needs at least two points. Use Delete to remove the whole run.'); mark(); o.pts.splice(i, 1); if (o.pts.length < 3) { delete o.curve; delete o.closed; } ED.drag = null; changed(); } } });
-  cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', () => { if (ED && ED.aim && !ED.drag) { ED.aim = null; draw(); } }); cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 }
 function down(e) {
   if (!ED) return; const cv = ED.cv; try { cv.setPointerCapture(e.pointerId); } catch (x) {} ED.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
@@ -321,7 +332,7 @@ function down(e) {
     else { if (K.dist(d.pts[d.pts.length - 1], q) < 3 / ED.view.k) { if (t === 'measure') finishDraft(); return; } d.pts.push(q); if (t === 'scale' && d.pts.length === 2) { const pts = d.pts; ED.draft = null; scaleDialog(pts); } }
     draw(); return;
   }
-  if (t === 'symbol') { if (ED.cur.count === 'north') return addObj({ id: 'o' + uid(), t: 'sym', sym: 'north', x: p[0], y: p[1], rot: 0, size: 12 }); const T = curType('count'); if (!T) return toast('Add a symbol type first'); return addObj({ id: 'o' + uid(), t: 'sym', type: T.id, sym: T.sym || 'bollard', x: p[0], y: p[1], rot: 0, size: 11 }, true); }
+  if (t === 'symbol') { if (!e.altKey) { const q = snap(p); p[0] = q[0]; p[1] = q[1]; } if (ED.cur.count === 'north') return addObj({ id: 'o' + uid(), t: 'sym', sym: 'north', x: p[0], y: p[1], rot: 0, size: 12 }); const T = curType('count'); if (!T) return toast('Add a symbol type first'); return addObj({ id: 'o' + uid(), t: 'sym', type: T.id, sym: T.sym || 'bollard', x: p[0], y: p[1], rot: 0, size: 11 }, true); }
   if (t === 'camera') { const T = camType(), n = Math.max(0, ...ED.sheet.objs.filter(o => o.t === 'cam').map(o => +o.n || 0)) + 1, o = { id: 'o' + uid(), t: 'cam', type: T.id, x: p[0], y: p[1], dir: 0, fov: ED.cur.fov, range: ED.cur.range, n }; ED.draft = { obj: o, cam: true }; ED.drag = { k: 'draw', p0: p }; draw(); return; }
   if (t === 'text') return editText(null, p);
   if (t === 'pen') { ED.draft = { obj: { id: 'o' + uid(), t: 'pen', pts: [p], col: ED.cur.col, w: ED.cur.w } }; ED.drag = { k: 'draw', p0: p }; return; }
@@ -333,15 +344,17 @@ function move(e) {
   if (ED.pinch && ED.ptrs.size >= 2) { const P = [...ED.ptrs.values()], d = K.dist(P[0], P[1]), c = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2], r = ED.cv.getBoundingClientRect(); ED.view.x += c[0] - ED.pinch.c[0]; ED.view.y += c[1] - ED.pinch.c[1]; zoomAt(c[0] - r.left, c[1] - r.top, d / (ED.pinch.d || d)); ED.pinch = { d, c }; return; }
   const p = evS(e), D = ED.drag, d = ED.draft, u = G.unit(ED.sheet);
   if (d && d.pts && !D) { ED.snapped = false; let q = d.crop || d.parea || d.scale || e.altKey ? p : snap(p); d.snapped = ED.snapped; if (e.shiftKey) q = K.lock45(d.pts[d.pts.length - 1], q); d.hover = q; draw(); return; }
+  if (!D && (ED.tool === 'symbol' || ED.tool === 'camera') && !ED.mode && e.pointerType !== 'touch') { const q = e.altKey ? p : snap(p); ED.aim = { p: q, snapped: !e.altKey && ED.snapped }; draw(); return; }   // aiming: cross, magnifier, and a snap onto a run
   if (!D) { if (ED.tool === 'measure' && !ED.mode && !ED.trace && !d) { const q = e.altKey ? p : snap(p), pre = !e.altKey && ED.snapped ? q : null; if ((pre || [])[0] !== (ED.pre || [])[0] || (pre || [])[1] !== (ED.pre || [])[1]) { ED.pre = pre; draw(); } } return; }   // show where the first click will snap to
   if (D.k === 'pan') { ED.view.x = D.v.x + e.clientX - D.c[0]; ED.view.y = D.v.y + e.clientY - D.c[1]; draw(); return; }
   if (D.k === 'lmove' || D.k === 'lturn') return moveLineup(p, D);
-  if (D.k === 'move') { if (!D.moved) { if (K.dist(p, D.p0) < 3 / ED.view.k) return; mark(); D.moved = true; } const dx = p[0] - D.last[0], dy = p[1] - D.last[1], o = D.o; if (D.part === 'inset') { o.inset.x += dx; o.inset.y += dy; } else if (D.part === 'mark') { o.a = [o.a[0] + dx, o.a[1] + dy]; o.b = [o.b[0] + dx, o.b[1] + dy]; } else G.moveBy(o, dx, dy); D.last = p; draw(); return; }
+  if (D.k === 'move') { if (!D.moved) { if (K.dist(p, D.p0) < 3 / ED.view.k) return; mark(); D.moved = true; } const dx = p[0] - D.last[0], dy = p[1] - D.last[1], o = D.o; if ((o.t === 'sym' || o.t === 'cam') && !D.part) { D.off = D.off || [o.x - D.p0[0], o.y - D.p0[1]]; const c0 = [p[0] + D.off[0], p[1] + D.off[1]], c = e.altKey ? c0 : snap(c0); G.moveBy(o, c[0] - o.x, c[1] - o.y); ED.aim = { p: [o.x, o.y], snapped: !e.altKey && ED.snapped, id: o.id }; }   // a symbol moves by its exact point, and snaps onto a run
+    else if (D.part === 'inset') { o.inset.x += dx; o.inset.y += dy; } else if (D.part === 'mark') { o.a = [o.a[0] + dx, o.a[1] + dy]; o.b = [o.b[0] + dx, o.b[1] + dy]; } else G.moveBy(o, dx, dy); D.last = p; draw(); return; }
   if (D.k === 'handle') { if (!D.moved) { mark(); D.moved = true; } D.shift = e.shiftKey; dragHandle(D, e.shiftKey && D.o.t === 'arrow' ? K.lock45(D.o.a, p) : p, u); draw(); return; }
   if (D.k === 'draw' && d && d.obj) { const o = d.obj; if (o.t === 'pen') { if (K.dist(o.pts[o.pts.length - 1], p) > 1.5 / ED.view.k) o.pts.push(p); } else if (d.cam) { if (K.dist(p, D.p0) > 8 / ED.view.k) o.dir = Math.atan2(p[1] - o.y, p[0] - o.x); } else o.b = e.shiftKey && o.t === 'arrow' ? K.lock45(o.a, p) : e.shiftKey && o.t !== 'arrow' ? [o.a[0] + Math.sign(p[0] - o.a[0]) * Math.max(Math.abs(p[0] - o.a[0]), Math.abs(p[1] - o.a[1])), o.a[1] + Math.sign(p[1] - o.a[1]) * Math.max(Math.abs(p[0] - o.a[0]), Math.abs(p[1] - o.a[1]))] : p; draw(); }
 }
 function up(e) {
-  if (!ED) return; ED.ptrs.delete(e.pointerId); if (ED.ptrs.size < 2) ED.pinch = null; const D = ED.drag; ED.drag = null; if (!D) return;
+  if (!ED) return; ED.ptrs.delete(e.pointerId); if (ED.ptrs.size < 2) ED.pinch = null; const D = ED.drag; ED.drag = null; if (ED.aim && ED.aim.id) { ED.aim = null; draw(); } if (!D) return;
   if (D.k === 'move' || D.k === 'handle') { if (D.moved) changed(); return; }
   if (D.k === 'lmove' || D.k === 'lturn') { if (D.moved) changed(); return; }
   if (D.k === 'draw') { const d = ED.draft; ED.draft = null; if (!d || !d.obj) return; const o = d.obj, min = 6 / ED.view.k;
