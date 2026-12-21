@@ -33,9 +33,17 @@ export function tag(ctx, text, x, y, u, col, o = {}) {
   rr(ctx, x - w / 2, y - h / 2, w, h, h * .28); ctx.fill(); if (o.border !== false) ctx.stroke();
   ctx.fillStyle = o.ink || col; ctx.fillText(text, x, y + fs * .04); ctx.restore(); return [x - w / 2, y - h / 2, w, h];
 }
+export function tagBox(ctx, text, x, y, u, o = {}) { const fs = (o.size || 11) * u; ctx.save(); ctx.font = `${o.bold === false ? '' : 'bold '}${fs}px ${FONT}`; const w = ctx.measureText(text).width + fs * .7, h = fs * 1.35; ctx.restore(); return [x - w / 2, y - h / 2, w, h]; }
+// which measurements print on the plan: 'all' (each length and the total), 'totals', or 'off'
+export const measOf = sheet => sheet.meas || (sheet.segLabels === false ? 'totals' : 'all');
+export const showsLen = (sheet, o) => measOf(sheet) !== 'off' && !o.nolab;
+const AT = new WeakMap();   // where each run's total label was last placed (it moves aside to stay clear of other labels)
+const hits = (a, b, pad) => a[0] < b[0] + b[2] + pad && b[0] < a[0] + a[2] + pad && a[1] < b[1] + b[3] + pad && b[1] < a[1] + a[3] + pad;
+function alongRun(pts, f) { const L = K.polyLen(pts); let run = 0; for (let i = 1; i < pts.length; i++) { const d = K.dist(pts[i - 1], pts[i]); if (d > 0 && run + d >= L * f) { const t = (L * f - run) / d; return [[pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1])], [(pts[i][1] - pts[i - 1][1]) / d, -(pts[i][0] - pts[i - 1][0]) / d]]; } run += d; } return [pts[0], [0, -1]]; }
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 // where the total-length label of a run sits: beside the middle of the run, unless it has been dragged elsewhere
 export function totalAt(o, u) {
+  if (!o.lo && AT.has(o)) return AT.get(o);
   const pts = o.closed && o.pts.length > 2 ? [...o.pts, o.pts[0]] : o.pts, L = K.polyLen(pts); let run = 0, at = pts[0], nrm = [0, -1];
   for (let i = 1; i < pts.length; i++) { const d = K.dist(pts[i - 1], pts[i]); if (run + d >= L / 2 && d > 0) { const t = (L / 2 - run) / d; at = [pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1])]; nrm = [(pts[i][1] - pts[i - 1][1]) / d, -(pts[i][0] - pts[i - 1][0]) / d]; break; } run += d; }
   const off = o.lo || [nrm[0] * 26 * u, nrm[1] * 26 * u]; return [at[0] + off[0], at[1] + off[1], at];
@@ -125,15 +133,15 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
     if (area && pts.length > 2) { ctx.fillStyle = rgba(col, .16); ctx.fill(); }
     ctx.strokeStyle = col; ctx.lineWidth = w; if (T && T.dash) ctx.setLineDash([w * 3, w * 2.2]); ctx.stroke(); ctx.setLineDash([]);
     if (opt.labels !== false && pts.length > 1) {
-      const unitTxt = area ? 'm²' : 'm';
-      if (area) { if (pts.length > 2) { const c = K.centroid(pts), q = K.polyArea(pts) * m * m; tag(ctx, m ? K.fmtQty(K.round(q, dp), dp, unitTxt) : 'Set the scale', c[0] + ((o.lo || [0, 0])[0]), c[1] + ((o.lo || [0, 0])[1]), u, col, { size: 12 }); } }
-      else {
-        const segs = o.closed && pts.length > 2 ? [...pts, pts[0]] : pts, many = segs.length > 2;
-        if (many && sheet.segLabels !== false && m) for (let i = 1; i < segs.length; i++) { const a = segs[i - 1], b = segs[i], d = K.dist(a, b); if (d < 30 * u) continue; const nx = (b[1] - a[1]) / d, ny = -(b[0] - a[0]) / d; tag(ctx, K.fmtQty(K.round(d * m, dp), dp, unitTxt), (a[0] + b[0]) / 2 - nx * 13 * u, (a[1] + b[1]) / 2 - ny * 13 * u, u, col, { size: 9, border: false, bold: false }); }
-        const at = totalAt(o, u), q = K.round(K.polyLen(pts, o.closed) * m, dp);
-        if (o.lo) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, u * .8); ctx.beginPath(); ctx.moveTo(at[2][0], at[2][1]); ctx.lineTo(at[0], at[1]); ctx.stroke(); }
-        tag(ctx, m ? K.fmtQty(q, dp, unitTxt) + (many ? ' total' : '') : 'Set the scale', at[0], at[1], u, col, { size: 12 });
-      }
+      const unitTxt = area ? 'm²' : 'm', mode = measOf(sheet), J = opt.lab || { tot: [], seg: [] };
+      if (area) { if (pts.length > 2 && showsLen(sheet, o)) { const c = K.centroid(pts), q = K.polyArea(pts) * m * m, x = c[0] + ((o.lo || [0, 0])[0]), y = c[1] + ((o.lo || [0, 0])[1]), txt = m ? K.fmtQty(K.round(q, dp), dp, unitTxt) : 'Set the scale'; J.tot.push({ fixed: [x, y], txt, col, size: 10.5 }); } }
+      else if (showsLen(sheet, o)) {
+        const segs = o.closed && pts.length > 2 ? [...pts, pts[0]] : pts, many = segs.length > 2, each = many && mode === 'all' && m;
+        if (each) for (let i = 1; i < segs.length; i++) { const sa = segs[i - 1], sb = segs[i], d = K.dist(sa, sb); if (d > 0) J.seg.push({ a: sa, b: sb, d, w, txt: K.fmtQty(K.round(d * m, dp), dp, unitTxt), col }); }
+        const q = K.round(K.polyLen(pts, o.closed) * m, dp);
+        J.tot.push({ o, segs, w, txt: m ? K.fmtQty(q, dp, unitTxt) + (each ? ' total' : '') : 'Set the scale', col, size: 10.5 });
+      } else AT.delete(o);
+      if (!opt.lab) placeLabels(ctx, J, u);
     }
   } else if (o.t === 'sym') {
     const size = (o.size || 11) * u; drawSymbol(ctx, o.sym, o.x, o.y, o.rot, size, (T || {}).col || o.col);
@@ -180,7 +188,21 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
   }
   ctx.restore();
 }
-export function drawObjs(ctx, sheet, imgs, u, opt) { (sheet.objs || []).forEach(o => drawObj(ctx, o, sheet, imgs, u, opt)); }
+// Measurement labels go on after every item is drawn, so no line runs over them. Totals are placed first and step along or across
+// their run to stay clear of each other; a single-length label that would land on another label is left off.
+function placeLabels(ctx, J, u) {
+  const boxes = [], pad = 3 * u, clear = b => !boxes.some(x => hits(b, x, pad));
+  J.tot.forEach(j => {
+    if (j.fixed) { boxes.push(tag(ctx, j.txt, j.fixed[0], j.fixed[1], u, j.col, { size: j.size })); return; }
+    const o = j.o, b0 = tagBox(ctx, j.txt, 0, 0, u, { size: j.size }); let at = null;
+    if (o.lo) { AT.delete(o); at = totalAt(o, u); ctx.strokeStyle = j.col; ctx.lineWidth = Math.max(1, u * .8); ctx.beginPath(); ctx.moveTo(at[2][0], at[2][1]); ctx.lineTo(at[0], at[1]); ctx.stroke(); }
+    else { let first = null; for (const f of [.5, .3, .7, .15, .85]) { for (const sd of [1, -1]) { const [p, n] = alongRun(j.segs, f), off = Math.abs(n[0]) * b0[2] / 2 + Math.abs(n[1]) * b0[3] / 2 + j.w / 2 + 5 * u, c = [p[0] + n[0] * off * sd, p[1] + n[1] * off * sd, p]; first = first || c; if (clear([c[0] - b0[2] / 2, c[1] - b0[3] / 2, b0[2], b0[3]])) { at = c; break; } } if (at) break; } at = at || first; AT.set(o, at); }
+    boxes.push(tag(ctx, j.txt, at[0], at[1], u, j.col, { size: j.size }));
+  });
+  J.seg.forEach(j => { const O = { size: 8.5, border: false, bold: false }, b0 = tagBox(ctx, j.txt, 0, 0, u, O); if (j.d < b0[2] * 1.25) return; const n = [(j.b[1] - j.a[1]) / j.d, -(j.b[0] - j.a[0]) / j.d], mx = (j.a[0] + j.b[0]) / 2, my = (j.a[1] + j.b[1]) / 2, off = Math.abs(n[0]) * b0[2] / 2 + Math.abs(n[1]) * b0[3] / 2 + j.w / 2 + 3 * u;
+    for (const sd of [-1, 1]) { const x = mx + n[0] * off * sd, y = my + n[1] * off * sd, b = [x - b0[2] / 2, y - b0[3] / 2, b0[2], b0[3]]; if (clear(b)) { boxes.push(tag(ctx, j.txt, x, y, u, j.col, O)); return; } } });
+}
+export function drawObjs(ctx, sheet, imgs, u, opt = {}) { const lab = { tot: [], seg: [] }; (sheet.objs || []).forEach(o => drawObj(ctx, o, sheet, imgs, u, { ...opt, lab })); if (opt.labels !== false) placeLabels(ctx, lab, u); }
 
 /* ---------- picking and handles ---------- */
 export function bounds(o, sheet, u, ctx) {
@@ -196,7 +218,7 @@ export function bounds(o, sheet, u, ctx) {
 const inBox = (p, r, t) => p[0] >= r[0] - t && p[0] <= r[0] + r[2] + t && p[1] >= r[1] - t && p[1] <= r[1] + r[3] + t;
 export function hit(o, p, tol, sheet, u, ctx) {
   const T = typeOf(sheet, o);
-  if (o.t === 'line') { const pts = (o.closed || (T && T.kind === 'area')) && o.pts.length > 2 ? [...o.pts, o.pts[0]] : o.pts; for (let i = 1; i < pts.length; i++) if (K.segDist(p, pts[i - 1], pts[i]) <= tol + ((T || {}).w || 3) * u / 2) return true; if (T && T.kind === 'area' && o.pts.length > 2 && K.inPoly(p, o.pts)) return true; if (!(T && T.kind === 'area') && o.pts.length > 1) { const a = totalAt(o, u); if (Math.abs(p[0] - a[0]) < 34 * u && Math.abs(p[1] - a[1]) < 10 * u) return true; } return false; }
+  if (o.t === 'line') { const pts = (o.closed || (T && T.kind === 'area')) && o.pts.length > 2 ? [...o.pts, o.pts[0]] : o.pts; for (let i = 1; i < pts.length; i++) if (K.segDist(p, pts[i - 1], pts[i]) <= tol + ((T || {}).w || 3) * u / 2) return true; if (T && T.kind === 'area' && o.pts.length > 2 && K.inPoly(p, o.pts)) return true; if (!(T && T.kind === 'area') && o.pts.length > 1 && showsLen(sheet, o)) { const a = totalAt(o, u); if (Math.abs(p[0] - a[0]) < 34 * u && Math.abs(p[1] - a[1]) < 10 * u) return true; } return false; }
   if (o.t === 'pen') { for (let i = 1; i < o.pts.length; i++) if (K.segDist(p, o.pts[i - 1], o.pts[i]) <= tol + (o.w || 2.5) * u) return true; return false; }
   if (o.t === 'arrow') return K.segDist(p, o.a, o.b) <= tol + (o.w || 2.5) * u;
   if (o.t === 'hl') { const r = norm(o.a, o.b); return inBox(p, r, tol); }
@@ -207,7 +229,7 @@ export function hit(o, p, tol, sheet, u, ctx) {
 // the grab points of a selected object: {k: which, p: where}
 export function handles(o, sheet, u) {
   const H = [];
-  if (o.t === 'line') { o.pts.forEach((p, i) => H.push({ k: 'v' + i, p })); const T = typeOf(sheet, o); if (!(T && T.kind === 'area') && o.pts.length > 1) { const a = totalAt(o, u); H.push({ k: 'lo', p: [a[0], a[1] - 15 * u], round: true }); } }
+  if (o.t === 'line') { o.pts.forEach((p, i) => H.push({ k: 'v' + i, p })); const T = typeOf(sheet, o); if (!(T && T.kind === 'area') && o.pts.length > 1 && showsLen(sheet, o)) { const a = totalAt(o, u); H.push({ k: 'lo', p: [a[0], a[1] - 15 * u], round: true }); } }
   else if (o.t === 'callout') { const g = markGeom(o), c = (sx, sy) => markWorld(g, [sx * g.w / 2, sy * g.h / 2]); H.push({ k: 'a', p: c(-1, -1) }, { k: 'b', p: c(1, 1) }, { k: 'ab', p: c(-1, 1) }, { k: 'ba', p: c(1, -1) }, { k: 'mr', p: markWorld(g, [0, -g.h / 2 - 34 * u]), round: true }); }
   else if (o.a) { H.push({ k: 'a', p: o.a }, { k: 'b', p: o.b }); if (o.t !== 'arrow') H.push({ k: 'ab', p: [o.a[0], o.b[1]] }, { k: 'ba', p: [o.b[0], o.a[1]] }); }
   if (o.t === 'callout' && o.inset) { const I = o.inset; H.push({ k: 'is', p: [I.x + I.w, I.y + I.h] }, { k: 'ir', p: [I.x + I.w / 2, I.y - 16 * u], round: true }); }
@@ -227,7 +249,7 @@ export function extent(sheet, u, ctx) {
 /* ---------- the exported page: drawing, legend and title strip on A3 landscape ---------- */
 export function legendRows(sheet, withCost) {
   const s = K.schedule(sheet), R = [];
-  s.rows.forEach(r => R.push({ sw: r, name: r.name, qty: r.qty == null ? '' : K.fmtQty(r.qty, r.kind === 'count' ? 0 : s.dp, r.unit), rate: withCost && r.counted && r.rate ? K.money(r.rate) : '', amt: withCost && r.counted && r.rate ? K.money(r.amount) : '', muted: !r.counted }));
+  s.rows.forEach(r => R.push({ sw: r, name: r.name, qty: r.qty == null || (!withCost && measOf(sheet) === 'off' && r.kind !== 'count') ? '' : K.fmtQty(r.qty, r.kind === 'count' ? 0 : s.dp, r.unit), rate: withCost && r.counted && r.rate ? K.money(r.rate) : '', amt: withCost && r.counted && r.rate ? K.money(r.amount) : '', muted: !r.counted }));
   s.extras.forEach(r => R.push({ name: r.desc, qty: r.qty ? K.fmtQty(r.qty, 1, r.unit) : '', rate: withCost ? K.money(r.rate) : '', amt: withCost ? K.money(r.amount) : '' }));
   const tot = []; if (withCost) { if (s.addons.length) { tot.push({ name: 'Subtotal', amt: K.money(s.sub) }); s.addons.forEach(a => tot.push({ name: `${a.name} (${a.pct}%)`, amt: K.money(a.amount) })); } tot.push({ name: 'Total', amt: K.money(s.total), bold: true }); }
   return { rows: R, tot };
