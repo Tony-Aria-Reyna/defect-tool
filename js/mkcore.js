@@ -4,6 +4,14 @@
 
 export const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 export const segLens = pts => pts.slice(1).map((p, i) => dist(pts[i], p));
+// A soft curve through the clicked points (Catmull-Rom), as a fine polyline. Straight when there are only two points.
+export function smooth(pts, closed, n = 14) {
+  const N = pts.length; if (N < 3) return pts.slice(); const P = i => closed ? pts[(i + N) % N] : pts[Math.max(0, Math.min(N - 1, i))], out = [], last = closed ? N : N - 1;
+  for (let i = 0; i < last; i++) { const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2); for (let j = 0; j < n; j++) { const t = j / n, t2 = t * t, t3 = t2 * t; out.push([.5 * (2 * b[0] + (c[0] - a[0]) * t + (2 * a[0] - 5 * b[0] + 4 * c[0] - d[0]) * t2 + (3 * b[0] - a[0] - 3 * c[0] + d[0]) * t3), .5 * (2 * b[1] + (c[1] - a[1]) * t + (2 * a[1] - 5 * b[1] + 4 * c[1] - d[1]) * t2 + (3 * b[1] - a[1] - 3 * c[1] + d[1]) * t3)]); } }
+  out.push(closed ? out[0] : pts[N - 1]); return out;
+}
+// the line a run actually follows: curved or straight, and joined back to the start if it is a closed loop or an area
+export const pathOf = (o, area) => { const loop = (o.closed || area) && o.pts.length > 2; return o.curve && o.pts.length > 2 ? smooth(o.pts, loop) : loop ? [...o.pts, o.pts[0]] : o.pts; };
 export const polyLen = (pts, closed) => segLens(closed && pts.length > 2 ? [...pts, pts[0]] : pts).reduce((a, b) => a + b, 0);
 export function polyArea(pts) { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(a / 2); }
 export function centroid(pts) { let x = 0, y = 0; pts.forEach(p => { x += p[0]; y += p[1]; }); return [x / (pts.length || 1), y / (pts.length || 1)]; }
@@ -143,8 +151,8 @@ export function qtyOf(o, type, mPerPx) {
   if (!type) return null;
   if (type.kind === 'count') return o.t === 'sym' || o.t === 'cam' ? 1 : null;
   if (o.t !== 'line') return null; if (!(mPerPx > 0)) return null;
-  if (type.kind === 'area') return o.pts.length > 2 ? polyArea(o.pts) * mPerPx * mPerPx : 0;
-  return polyLen(o.pts, o.closed) * mPerPx;
+  if (type.kind === 'area') return o.pts.length > 2 ? polyArea(pathOf(o, true)) * mPerPx * mPerPx : 0;
+  return polyLen(pathOf(o)) * mPerPx;
 }
 // The schedule: one row per line type in use, then the extra lines typed in by hand, then the percentage add-ons.
 // Types marked "not counted" still list their quantity but carry no amount and stay out of the totals.
@@ -156,7 +164,7 @@ export function schedule(sheet) {
     const qty = known ? round(parts.reduce((a, b) => a + round(b, t.kind === 'count' ? 0 : dp), 0), dp) : null;   // each run is rounded as it is labelled, so the total matches the labels on the sheet
     const counted = t.counted !== false, rate = num(t.rate);
     rows.push({ id: t.id, name: t.name, kind: t.kind, unit: unitOf(t), n: mine.length, qty, rate, counted, amount: counted && qty != null ? qty * rate : 0, col: t.col, w: t.w, dash: !!t.dash, sym: t.sym || '', parts: known ? parts.map(q => round(q, t.kind === 'count' ? 0 : dp)) : [],
-      runs: known && t.kind === 'len' ? mine.map(o => segLens(o.closed && o.pts.length > 2 ? [...o.pts, o.pts[0]] : o.pts).map(d => round(d * m, dp))) : [] });
+      runs: known && t.kind === 'len' ? mine.map(o => o.curve ? [round(polyLen(pathOf(o)) * m, dp)] : segLens(pathOf(o)).map(d => round(d * m, dp))) : [] });
   });
   const extras = (sheet.extras || []).filter(x => x && (x.desc || num(x.qty) || num(x.rate))).map(x => ({ desc: x.desc || '', unit: x.unit || '', qty: num(x.qty), rate: num(x.rate), amount: num(x.qty) * num(x.rate) }));
   const sub = rows.reduce((a, r) => a + r.amount, 0) + extras.reduce((a, r) => a + r.amount, 0);

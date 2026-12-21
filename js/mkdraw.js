@@ -44,7 +44,7 @@ function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arc
 // where the total-length label of a run sits: beside the middle of the run, unless it has been dragged elsewhere
 export function totalAt(o, u) {
   if (!o.lo && AT.has(o)) return AT.get(o);
-  const pts = o.closed && o.pts.length > 2 ? [...o.pts, o.pts[0]] : o.pts, L = K.polyLen(pts); let run = 0, at = pts[0], nrm = [0, -1];
+  const pts = K.pathOf(o), L = K.polyLen(pts); let run = 0, at = pts[0], nrm = [0, -1];
   for (let i = 1; i < pts.length; i++) { const d = K.dist(pts[i - 1], pts[i]); if (run + d >= L / 2 && d > 0) { const t = (L / 2 - run) / d; at = [pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1])]; nrm = [(pts[i][1] - pts[i - 1][1]) / d, -(pts[i][0] - pts[i - 1][0]) / d]; break; } run += d; }
   const off = o.lo || [nrm[0] * 26 * u, nrm[1] * 26 * u]; return [at[0] + off[0], at[1] + off[1], at];
 }
@@ -93,7 +93,7 @@ function photoFences(ctx, o, sheet, im, u) {
   const P = photoMatch(o, sheet, im); if (!P) return; const I = o.inset, M = insetMap(I, im), mpp = (sheet.scale || {}).mPerPx || 0, lw = Math.max(1.4 * u, I.w / 260);
   ctx.save(); ctx.beginPath(); ctx.rect(I.x, I.y, I.w, I.h); ctx.clip(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const off = o.match.off || [], areas = photoAreas(o);
-  (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len' || off.includes(T.id)) return; const ht = K.num(T.ph), pts = r.closed && r.pts.length > 2 ? [...r.pts, r.pts[0]] : r.pts;
+  (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len' || off.includes(T.id)) return; const ht = K.num(T.ph), pts = K.pathOf(r);
     K.clipRun(pts, areas).flatMap(part => K.fenceOnPhoto(P.H, P.hz, part, ht / P.hc, mpp ? 2.5 / mpp : 0, P.front)).forEach(pc => { const B = pc.base.map(M.toSheet), Tp = pc.top.map(M.toSheet), line = A => { ctx.beginPath(); A.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
       if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); ctx.fillStyle = rgba(T.col, .22); ctx.fill();
         ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke();   // posts
@@ -128,17 +128,17 @@ export function insetTurn(I, im, rot) { const [dw, dh] = insetDrawn(I, im), cx =
 export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
   const T = typeOf(sheet, o), m = (sheet.scale || {}).mPerPx || 0, dp = sheet.dec == null ? 1 : sheet.dec; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (o.t === 'line') {
-    const col = (T || {}).col || '#d92d20', w = ((T || {}).w || 3) * u, area = T && T.kind === 'area', pts = o.pts; if (!pts.length) { ctx.restore(); return; }
-    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); if (area || o.closed) ctx.closePath();
+    const col = (T || {}).col || '#d92d20', w = ((T || {}).w || 3) * u, area = T && T.kind === 'area', pts = o.pts, path = K.pathOf(o, area); if (!pts.length) { ctx.restore(); return; }
+    ctx.beginPath(); path.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
     if (area && pts.length > 2) { ctx.fillStyle = rgba(col, .16); ctx.fill(); }
     ctx.strokeStyle = col; ctx.lineWidth = w; if (T && T.dash) ctx.setLineDash([w * 3, w * 2.2]); ctx.stroke(); ctx.setLineDash([]);
     if (opt.labels !== false && pts.length > 1) {
       const unitTxt = area ? 'm²' : 'm', mode = measOf(sheet), J = opt.lab || { tot: [], seg: [] };
-      if (area) { if (pts.length > 2 && showsLen(sheet, o)) { const c = K.centroid(pts), q = K.polyArea(pts) * m * m, x = c[0] + ((o.lo || [0, 0])[0]), y = c[1] + ((o.lo || [0, 0])[1]), txt = m ? K.fmtQty(K.round(q, dp), dp, unitTxt) : 'Set the scale'; J.tot.push({ fixed: [x, y], txt, col, size: 10.5 }); } }
+      if (area) { if (pts.length > 2 && showsLen(sheet, o)) { const c = K.centroid(pts), q = K.polyArea(path) * m * m, x = c[0] + ((o.lo || [0, 0])[0]), y = c[1] + ((o.lo || [0, 0])[1]), txt = m ? K.fmtQty(K.round(q, dp), dp, unitTxt) : 'Set the scale'; J.tot.push({ fixed: [x, y], txt, col, size: 10.5 }); } }
       else if (showsLen(sheet, o)) {
-        const segs = o.closed && pts.length > 2 ? [...pts, pts[0]] : pts, many = segs.length > 2, each = many && mode === 'all' && m;
+        const segs = path, many = segs.length > 2, each = many && mode === 'all' && m && !o.curve;
         if (each) for (let i = 1; i < segs.length; i++) { const sa = segs[i - 1], sb = segs[i], d = K.dist(sa, sb); if (d > 0) J.seg.push({ a: sa, b: sb, d, w, txt: K.fmtQty(K.round(d * m, dp), dp, unitTxt), col }); }
-        const q = K.round(K.polyLen(pts, o.closed) * m, dp);
+        const q = K.round(K.polyLen(path) * m, dp);
         J.tot.push({ o, segs, w, txt: m ? K.fmtQty(q, dp, unitTxt) + (each ? ' total' : '') : 'Set the scale', col, size: 10.5 });
       } else AT.delete(o);
       if (!opt.lab) placeLabels(ctx, J, u);
@@ -218,7 +218,7 @@ export function bounds(o, sheet, u, ctx) {
 const inBox = (p, r, t) => p[0] >= r[0] - t && p[0] <= r[0] + r[2] + t && p[1] >= r[1] - t && p[1] <= r[1] + r[3] + t;
 export function hit(o, p, tol, sheet, u, ctx) {
   const T = typeOf(sheet, o);
-  if (o.t === 'line') { const pts = (o.closed || (T && T.kind === 'area')) && o.pts.length > 2 ? [...o.pts, o.pts[0]] : o.pts; for (let i = 1; i < pts.length; i++) if (K.segDist(p, pts[i - 1], pts[i]) <= tol + ((T || {}).w || 3) * u / 2) return true; if (T && T.kind === 'area' && o.pts.length > 2 && K.inPoly(p, o.pts)) return true; if (!(T && T.kind === 'area') && o.pts.length > 1 && showsLen(sheet, o)) { const a = totalAt(o, u); if (Math.abs(p[0] - a[0]) < 34 * u && Math.abs(p[1] - a[1]) < 10 * u) return true; } return false; }
+  if (o.t === 'line') { const pts = K.pathOf(o, T && T.kind === 'area'); for (let i = 1; i < pts.length; i++) if (K.segDist(p, pts[i - 1], pts[i]) <= tol + ((T || {}).w || 3) * u / 2) return true; if (T && T.kind === 'area' && o.pts.length > 2 && K.inPoly(p, pts)) return true; if (!(T && T.kind === 'area') && o.pts.length > 1 && showsLen(sheet, o)) { const a = totalAt(o, u); if (Math.abs(p[0] - a[0]) < 34 * u && Math.abs(p[1] - a[1]) < 10 * u) return true; } return false; }
   if (o.t === 'pen') { for (let i = 1; i < o.pts.length; i++) if (K.segDist(p, o.pts[i - 1], o.pts[i]) <= tol + (o.w || 2.5) * u) return true; return false; }
   if (o.t === 'arrow') return K.segDist(p, o.a, o.b) <= tol + (o.w || 2.5) * u;
   if (o.t === 'hl') { const r = norm(o.a, o.b); return inBox(p, r, tol); }
