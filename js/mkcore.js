@@ -44,7 +44,7 @@ export function rebase(sheet, id) {
     if (o.x != null) { const t = T([o.x, o.y]); n.x = t[0]; n.y = t[1]; }
     if (o.t === 'sym') n.rot = (o.rot || 0) - Lt.rot; if (o.t === 'cam') n.dir = (o.dir || 0) - Lt.rot; if (o.lo) n.lo = V(o.lo);
     if (o.inset) { const I = o.inset, c = T([I.x + I.w / 2, I.y + I.h / 2]); n.inset = { ...I, w: I.w * k, h: I.h * k, x: c[0] - I.w * k / 2, y: c[1] - I.h * k / 2 }; }
-    if (o.match && o.match.pl) { const pl = []; for (let i = 0; i + 1 < o.match.pl.length; i += 2) pl.push(...T([o.match.pl[i], o.match.pl[i + 1]])); n.match = { ...o.match, pl }; }
+    if (o.match && o.match.pl) { const pl = []; for (let i = 0; i + 1 < o.match.pl.length; i += 2) pl.push(...T([o.match.pl[i], o.match.pl[i + 1]])); n.match = { ...o.match, pl }; if (o.match.areas) n.match.areas = o.match.areas.map(a => { const q = []; for (let i = 0; i + 1 < a.p.length; i += 2) q.push(...T([a.p[i], a.p[i + 1]])); return { p: q }; }); }
     return n; });
   if (L.kind === 'dwg' && L.geo && L.geo.mm) s.scale = { mPerPx: L.geo.mm / 1000, note: 'true size, from the CAD file' }; else if ((s.scale || {}).mPerPx) s.scale = { ...s.scale, mPerPx: s.scale.mPerPx * Lt.s };
   return s;
@@ -86,6 +86,15 @@ export function camFromH(H, iw, ih) {
   const k = v => [v[0] / f, v[1] / f, v[2]], r1 = k(a), r2 = k(b), t = k(c), l = (Math.hypot(...r1) + Math.hypot(...r2)) / 2; if (!(l > 0)) return null;
   const n = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]], nl = Math.hypot(...n); if (!(nl > 0)) return null;
   const h = Math.abs((n[0] * t[0] + n[1] * t[1] + n[2] * t[2]) / nl) / l; return isFinite(h) ? { f, h } : null;
+}
+// The parts of a run that lie inside any of the outlines: a list of shorter runs. With no outlines the whole run comes back.
+export function clipRun(pts, polys) {
+  if (!polys || !polys.length) return [pts]; const out = []; let cur = null; const inside = p => polys.some(P => inPoly(p, P));
+  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], ts = [0, 1];
+    polys.forEach(P => { for (let j = 0, k = P.length - 1; j < P.length; k = j++) { const c = P[k], d = P[j], den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]); if (Math.abs(den) < 1e-12) continue; const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den, v = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den; if (t > 1e-9 && t < 1 - 1e-9 && v >= 0 && v <= 1) ts.push(t); } });
+    ts.sort((x, y) => x - y); const at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    for (let j = 1; j < ts.length; j++) { if (ts[j] - ts[j - 1] < 1e-9) continue; if (inside(at((ts[j] + ts[j - 1]) / 2))) { if (!cur) out.push(cur = [at(ts[j - 1])]); cur.push(at(ts[j])); } else cur = null; } }
+  return out.filter(r => r.length > 1);
 }
 // A run drawn on the plan, as it appears in the photo: pieces of {base: [...], top: [...], post: [...]}, in photo pixels.
 // Samples are taken every `step` plan units along the run (each one a post) and at its corners; parts behind the camera are left out.

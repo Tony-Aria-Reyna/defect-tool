@@ -77,3 +77,8 @@ const cam = (X, Y, Z = 0, hc = 1.6, f = 3000, tilt = .12) => { const c = Math.co
   near(4000 / 1000 * nb.size, 2000 / 1000 * 1 * 2, 1e-2);                                               // labels keep their size on the sheet
   assert.deepEqual(K.rebase(sh, 'A').layers.map(l => l.id), ['A', 'B', 'C']); assert.equal(sh.layers[0].id, 'A', 'the original is left alone');
   console.log('ok  changing the base sheet keeps everything in place'); }
+
+{ const sq = [[0, 0], [10, 0], [10, 10], [0, 10]], run = [[-5, 5], [5, 5], [5, 15], [20, 15], [20, 5], [8, 5]], len = R => R.reduce((a, r) => a + K.polyLen(r), 0);
+  assert.deepEqual(K.clipRun(run, []), [run]); const C = K.clipRun(run, [sq]); assert.equal(C.length, 2); near(len(C), 5 + 5 + 2, 1e-9); assert.deepEqual(C[0], [[0, 5], [5, 5], [5, 10]]);
+  near(len(K.clipRun(run, [sq, [[15, 12], [25, 12], [25, 20], [15, 20]]])), 12 + 5 + 3, 1e-9); assert.deepEqual(K.clipRun([[20, 20], [30, 30]], [sq]), []);
+  console.log('ok  a run is cut down to the outlined area'); }

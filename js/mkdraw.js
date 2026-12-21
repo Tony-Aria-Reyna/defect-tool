@@ -78,12 +78,15 @@ export function photoMatch(o, sheet, im) {
   const c = K.centroid(pl), front = Math.sign(K.applyH(H, c)[2]) || 1, mpp = (sheet.scale || {}).mPerPx || 0, cam = im && mpp ? K.camFromH(H, im.naturalWidth || im.width, im.naturalHeight || im.height) : null, found = cam && cam.h * mpp > .8 && cam.h * mpp < 6 ? K.round(cam.h * mpp, 1) : null;
   return { H, hz, front, found, hc: K.num(m.hc) > 0 ? K.num(m.hc) : found || 1.6 };
 }
+// the outlines on the plan that limit what shows in a matched photo, as lists of points
+export const photoAreas = o => ((o.match || {}).areas || []).map(a => { const P = []; for (let i = 0; i + 1 < (a.p || []).length; i += 2) P.push([a.p[i], a.p[i + 1]]); return P; }).filter(P => P.length > 2);
 // the runs drawn on the plan, stood up in the photo at each line type's height
 function photoFences(ctx, o, sheet, im, u) {
   const P = photoMatch(o, sheet, im); if (!P) return; const I = o.inset, M = insetMap(I, im), mpp = (sheet.scale || {}).mPerPx || 0, lw = Math.max(1.4 * u, I.w / 260);
   ctx.save(); ctx.beginPath(); ctx.rect(I.x, I.y, I.w, I.h); ctx.clip(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len') return; const ht = K.num(T.ph), pts = r.closed && r.pts.length > 2 ? [...r.pts, r.pts[0]] : r.pts;
-    K.fenceOnPhoto(P.H, P.hz, pts, ht / P.hc, mpp ? 2.5 / mpp : 0, P.front).forEach(pc => { const B = pc.base.map(M.toSheet), Tp = pc.top.map(M.toSheet), line = A => { ctx.beginPath(); A.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
+  const off = o.match.off || [], areas = photoAreas(o);
+  (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len' || off.includes(T.id)) return; const ht = K.num(T.ph), pts = r.closed && r.pts.length > 2 ? [...r.pts, r.pts[0]] : r.pts;
+    K.clipRun(pts, areas).flatMap(part => K.fenceOnPhoto(P.H, P.hz, part, ht / P.hc, mpp ? 2.5 / mpp : 0, P.front)).forEach(pc => { const B = pc.base.map(M.toSheet), Tp = pc.top.map(M.toSheet), line = A => { ctx.beginPath(); A.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
       if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); ctx.fillStyle = rgba(T.col, .22); ctx.fill();
         ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke();   // posts
         ctx.strokeStyle = T.col; ctx.lineWidth = lw; line(Tp); ctx.stroke(); }
