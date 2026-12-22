@@ -36,7 +36,7 @@ export function tag(ctx, text, x, y, u, col, o = {}) {
   ctx.fillStyle = o.ink || col; ctx.fillText(text, x, y + fs * .04); ctx.restore(); return [x - w / 2, y - h / 2, w, h];
 }
 /* ---------- finishes: how a line type or area type is filled (solid, see-through, hatched, or a repeated sample image) ---------- */
-export const LOOKS = { '': 'Standard', solid: 'Solid', trans: 'Translucent', outline: 'Outline only', hatch: 'Diagonal hatch', cross: 'Cross hatch', horiz: 'Horizontal lines', vert: 'Vertical lines', dots: 'Dots', brick: 'Brick', image: 'Sample image (repeated)' };
+export const LOOKS = { '': 'Standard', solid: 'Solid', trans: 'Translucent', outline: 'Outline only', hatch: 'Diagonal hatch', cross: 'Cross hatch', horiz: 'Horizontal lines', vert: 'Vertical lines', dots: 'Dots', brick: 'Brick', image: 'Sample image (repeated)', gate: 'Gate (drawn post to post, with its swing)' };
 const TEX = new Map(), TILE = new Map(); let texReady = null; export const onTexture = f => { texReady = f; };
 function texImg(src) { let e = TEX.get(src); if (!e) { e = { im: new Image(), ok: false }; e.im.onload = () => { e.ok = true; if (texReady) texReady(); }; e.im.src = src; TEX.set(src, e); } return e.ok ? e.im : null; }
 function tile(look, col) {
@@ -51,7 +51,7 @@ function tile(look, col) {
 export function period(T, sheet, u) { const m = (sheet.scale || {}).mPerPx || 0; if (T.look === 'image') { const mm = K.num((T.tex || {}).mm) || 600; return m ? mm / 1000 / m : 60 * u; } return ({ fine: 5, coarse: 16 }[T.ps] || 9) * u * (T.look === 'brick' ? 2 : 1); }
 // the paint for a finish: a colour, or a pattern repeating every `per` pixels. undefined = the standard look; null = nothing to fill.
 export function paint(ctx, T, per) {
-  const look = T.look || '', col = T.col || '#d92d20'; if (!look) return undefined; if (look === 'solid') return col; if (look === 'trans') return rgba(col, .4); if (look === 'outline') return null;
+  const look = T.look || '', col = T.col || '#d92d20'; if (!look || look === 'gate') return undefined; if (look === 'solid') return col; if (look === 'trans') return rgba(col, .4); if (look === 'outline') return null;
   const src = look === 'image' ? (T.tex && T.tex.src ? texImg(T.tex.src) : null) : tile(look, col); if (!src) return rgba(col, .25);
   const p = ctx.createPattern(src, 'repeat'); p.setTransform(new DOMMatrix().scale(per / (src.naturalWidth || src.width))); return p;
 }
@@ -129,13 +129,18 @@ function photoFences(ctx, o, sheet, im, u) {
   const P = photoMatch(o, sheet, im); if (!P) return; const I = o.inset, M = insetMap(I, im), mpp = (sheet.scale || {}).mPerPx || 0, lw = Math.max(1.4 * u, I.w / 260);
   ctx.save(); ctx.beginPath(); ctx.rect(I.x, I.y, I.w, I.h); ctx.clip(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const off = o.match.off || [], areas = photoAreas(o);
-  (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len' || off.includes(T.id)) return; const ht = K.num(T.ph), pts = K.pathOf(r);
+  (sheet.objs || []).forEach(r => { if (r.t !== 'line' || r.pts.length < 2) return; const T = typeOf(sheet, r); if (!T || T.kind !== 'len' || off.includes(T.id)) return; const ht = K.num(T.ph) || (T.look === 'gate' ? 2.2 : 0), pts = K.pathOf(r);
     K.clipRun(pts, areas).flatMap(part => K.fenceOnPhoto(P.H, P.hz, part, ht / P.hc, mpp ? 2.5 / mpp : 0, P.front)).forEach(pc => { const B = pc.base.map(M.toSheet), Tp = pc.top.map(M.toSheet), line = A => { ctx.beginPath(); A.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
-      if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); const lk = T.look || '', pat = mpp && lk && !['solid', 'trans', 'outline'].includes(lk);
+      if (ht > 0) { ctx.beginPath(); B.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = Tp.length - 1; i >= 0; i--) ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.closePath(); const lk = T.look || '', pat = mpp && lk && !['solid', 'trans', 'outline', 'gate'].includes(lk);
         if (lk !== 'outline') { ctx.fillStyle = lk === 'solid' ? rgba(T.col, .92) : lk === 'trans' ? rgba(T.col, .4) : pat ? (lk === 'image' ? ((T.tex || {}).clear ? 'rgba(0,0,0,0)' : '#fff') : rgba('#ffffff', .55)) : rgba(T.col, .22); ctx.fill(); }
         if (pat) { const per = period(T, sheet, u), Hp = ht / mpp; const src = finishSrc(T), pv = lk === 'image' && K.num((T.tex || {}).mh) > 0 ? K.num(T.tex.mh) / 1000 / mpp : 0; for (let i = 1; i < B.length; i++) panelFinish(ctx, src, per, B[i - 1], B[i], Tp[i - 1], Tp[i], pc.s[i - 1], pc.s[i], Hp, pv); }
         if (!lk) { ctx.strokeStyle = rgba(T.col, .8); ctx.lineWidth = lw * .45; ctx.beginPath(); B.forEach((q, i) => { ctx.moveTo(q[0], q[1]); ctx.lineTo(Tp[i][0], Tp[i][1]); }); ctx.stroke(); }   // posts, for a plain fence; a wall with a finish has none
         else { ctx.strokeStyle = T.col; ctx.lineWidth = lw * .6; [0, B.length - 1].forEach(i => { ctx.beginPath(); ctx.moveTo(B[i][0], B[i][1]); ctx.lineTo(Tp[i][0], Tp[i][1]); ctx.stroke(); }); }
+        if (lk === 'gate') { const n = B.length, lenM = mpp ? (pc.s[n - 1] - pc.s[0]) * mpp : 0, at = (A, f) => { const x = f * (n - 1), i = Math.min(n - 2, Math.floor(x)), t = x - i; return [A[i][0] + (A[i + 1][0] - A[i][0]) * t, A[i][1] + (A[i + 1][1] - A[i][1]) * t]; }, up = (f, h) => { const g = at(B, f), t = at(Tp, f); return [g[0] + (t[0] - g[0]) * h, g[1] + (t[1] - g[1]) * h]; }, ln = (p, q) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
+          const bars = Math.max(6, Math.min(48, Math.round((lenM || 1.5) / .13))), dbl = lenM > 2.4; ctx.strokeStyle = T.col; ctx.lineWidth = lw * .3; for (let i = 1; i < bars; i++) ln(up(i / bars, .06), up(i / bars, .97));   // bars
+          ctx.lineWidth = lw * .8; [.06, .5, .97].forEach(h => { ctx.beginPath(); for (let i = 0; i <= 12; i++) { const q = up(i / 12, h); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.stroke(); });   // rails
+          ctx.lineWidth = lw * 1.7; ln(up(0, 0), up(0, 1.04)); ln(up(1, 0), up(1, 1.04)); if (dbl) { ctx.lineWidth = lw; ln(up(.5, .06), up(.5, .97)); }   // posts, and the meeting stile of a pair
+          const tp = up(.5, 1); tag(ctx, T.name, tp[0], tp[1] - 9 * u, u, T.col, { size: 8.5, fill: T.col, ink: '#fff', border: false }); }
         ctx.strokeStyle = T.col; ctx.lineWidth = lw; line(Tp); ctx.stroke();
         // a second plane above the fence: the cranked top with its wires, leaning out from the top of the mesh
         const tp = T.top; if (tp && K.num(tp.len) > 0 && mpp) { const L = K.num(tp.len) / 1000, a = (K.num(tp.ang) || 45) * Math.PI / 180, d = L * Math.sin(a) / mpp * (r.flip ? -1 : 1), rise = L * Math.cos(a), N = pc.pl.length;
@@ -177,10 +182,15 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
   if (o.t === 'line') {
     const col = (T || {}).col || '#d92d20', w = ((T || {}).w || 3) * u, area = T && T.kind === 'area', pts = o.pts, path = K.pathOf(o, area); if (!pts.length) { ctx.restore(); return; }
     ctx.beginPath(); path.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-    const look = (T || {}).look || '', P = look ? paint(ctx, T, period(T, sheet, u)) : undefined, W = area ? w : lineW(T, sheet, u), band = !area && K.num((T || {}).rw) > 0 && m > 0;
+    const gate = !area && (T || {}).look === 'gate', look = (T || {}).look === 'gate' ? '' : (T || {}).look || '', P = look ? paint(ctx, T, period(T, sheet, u)) : undefined, W = area ? w : lineW(T, sheet, u), band = !area && K.num((T || {}).rw) > 0 && m > 0;
     if (area && pts.length > 2) { const f = look ? P : rgba(col, .16); if (f) { ctx.fillStyle = f; ctx.fill(); } }
     if (band) { ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; }
-    if (area || !band || !look || look === 'solid') { ctx.strokeStyle = col; ctx.lineWidth = W; if (T && T.dash) ctx.setLineDash([w * 3, w * 2.2]); ctx.stroke(); ctx.setLineDash([]); }
+    if (gate && path.length > 1) {   // a gate drawn like a run, post to post: the leaf, its posts and the way it swings (two leaves when wider than 2.4 m)
+      const a = path[0], b = path[path.length - 1], L = K.dist(a, b) || 1, dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, sd = o.flip ? -1 : 1, nx = dy * sd, ny = -dx * sd, dbl = m > 0 && L * m > 2.4, ps = Math.max(2.6 * u, w * .9), a0 = Math.atan2(dy, dx);
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(w, 2 * u); ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); [a, b].forEach(q => ctx.fillRect(q[0] - ps, q[1] - ps, 2 * ps, 2 * ps));
+      ctx.lineWidth = Math.max(.8 * u, w * .3); ctx.setLineDash([3 * u, 2.4 * u]); const swing = (c, r, from, ccw) => { ctx.beginPath(); ctx.arc(c[0], c[1], r, from, from + (ccw ? -1 : 1) * Math.PI / 2, ccw); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0] + nx * r, c[1] + ny * r); ctx.stroke(); ctx.setLineDash([3 * u, 2.4 * u]); }, ccw = sd > 0;
+      if (dbl) { swing(a, L / 2, a0, ccw); swing(b, L / 2, a0 + Math.PI, !ccw); } else swing(a, L, a0, ccw); ctx.setLineDash([]); ctx.lineCap = 'round'; }
+    else if (area || !band || !look || look === 'solid') { ctx.strokeStyle = col; ctx.lineWidth = W; if (T && T.dash) ctx.setLineDash([w * 3, w * 2.2]); ctx.stroke(); ctx.setLineDash([]); }
     else if (look === 'trans') { ctx.strokeStyle = P; ctx.lineWidth = W; ctx.stroke(); }
     else if (look === 'image' && (T.tex || {}).clear) { ctx.strokeStyle = P; ctx.lineWidth = W; ctx.stroke(); }   // a see-through sample (mesh): the plan shows between the bars
     else { const e = Math.max(.6 * u, Math.min(W * .1, 1.3 * u)); ctx.strokeStyle = col; ctx.lineWidth = W; ctx.stroke(); if (W > 2 * e) { ctx.strokeStyle = '#fff'; ctx.lineWidth = W - 2 * e; ctx.stroke(); if (P) { ctx.strokeStyle = P; ctx.stroke(); } } }   // a wall: two edges with the finish between
