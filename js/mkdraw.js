@@ -210,7 +210,7 @@ export function drawObj(ctx, o, sheet, imgs, u, opt = {}) {
   } else if (o.t === 'text') {
     const [x, y, w, h, fs] = textBox(ctx, o, u), pad = fs * .3;
     if (o.bg !== false) { ctx.fillStyle = 'rgba(255,255,255,.93)'; rr(ctx, x - pad, y - pad, w + pad * 2, h + pad * 2, pad); ctx.fill(); if (o.box) { ctx.strokeStyle = o.col || '#d92d20'; ctx.lineWidth = Math.max(1, u); ctx.stroke(); } }
-    ctx.fillStyle = o.col || '#d92d20'; ctx.font = `${o.bold ? 'bold ' : ''}${fs}px ${FONT}`; ctx.textBaseline = 'top'; textLines(o).forEach((t, i) => ctx.fillText(t, x, y + i * fs * 1.25 + fs * .1));
+    ctx.fillStyle = o.col || '#d92d20'; ctx.font = `${o.bold ? 'bold ' : ''}${fs}px ${FONT}`; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; textLines(o).forEach((t, i) => ctx.fillText(t, x, y + i * fs * 1.25 + fs * .1));
   } else if (o.t === 'arrow') {
     const w = (o.w || 2.5) * u, hd = Math.max(9 * u, w * 4), th = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]); ctx.strokeStyle = ctx.fillStyle = o.col || '#d92d20'; ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(o.a[0], o.a[1]); ctx.lineTo(o.b[0] - Math.cos(th) * hd * .7, o.b[1] - Math.sin(th) * hd * .7); ctx.stroke(); arrowHead(ctx, o.a, o.b, hd);
