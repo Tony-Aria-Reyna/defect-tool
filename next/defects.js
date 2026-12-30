@@ -111,7 +111,7 @@ export function pinTap(id) {
 
 /* ---------- moving about the plan ---------- */
 export function openPlan(id) { if (where() !== 'defects') go('defects'); F.unit = ''; toPlan(id); }
-async function toPlan(id) { peek = null; drawPeek(); if (id !== S.curPlan) { await App.showPlan(id); } head(); home(); drawList(); }
+async function toPlan(id) { peek = null; drawPeek(); if (id !== S.curPlan) { await App.showPlan(id); } head(); home(); drawList(); paint(); }
 const goTo = (b, pad, ms) => fitBox(PV(), b, pad, ms, [62, peek && !wide() ? 212 : 14, wide() && itemOpen() ? 470 : 0]);   // the open item covers the right of the plan on a laptop
 export function home(ms) { const p = PV() && PV().plan; if (p) goTo(bounds(p) || [.02, .02, .98, .98], .012, ms); }
 const box = (L, pad) => goTo(boxOf(L), pad);
@@ -125,7 +125,7 @@ export async function showOnPlan(d) { closeItem(); if (where() !== 'defects') go
 
 /* ---------- pins ---------- */
 const groups = new Map(); let lay = null;
-function paint() {
+export function paint() {
   const P = PV(); if (!P || !P.plan || where() !== 'defects') return; const p = P.plan, L = list({ anyUnit: !!F.unit }), here = L.filter(d => (d.plan === S.curPlan && d.x != null) || (d.plan2 === S.curPlan && d.x2 != null)); drawSpot(p, here); drawPins(P, here);
 }
 export function drawPins(P, here0) {

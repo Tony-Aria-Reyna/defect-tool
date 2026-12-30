@@ -109,7 +109,7 @@ async function checkUpdate() {
   if (!navigator.onLine || updateShown || isDemo()) return;
   try {
     const t = await (await fetch('js/config.js?u=' + Date.now(), { cache: 'no-store' })).text(); const m = /version:\s*'([^']+)'/.exec(t);
-    if (m && m[1] !== APP.version) { updateShown = true; const b = $('netbar'); b.innerHTML = `New version ${esc(m[1])} available · <b>tap to update</b>`; b.classList.add('show'); b.style.background = '#1c7c54'; b.onclick = reloadApp; }
+    if (m && m[1] !== APP.version) { updateShown = true; if (HOOK.update) return HOOK.update(reloadApp); const b = $('netbar'); b.innerHTML = `New version ${esc(m[1])} available · <b>tap to update</b>`; b.classList.add('show'); b.style.background = '#1c7c54'; b.onclick = reloadApp; }
   } catch (e) {}
 }
 export async function reloadApp() {

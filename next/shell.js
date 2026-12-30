@@ -46,7 +46,7 @@ export function openTool(m, title) { go('tool'); tool = m; const T = PAGES.toolI
 /* ---------- start ---------- */
 const H = S.hook = S.hook || {};
 H.next = true;
-H.show = id => { const inn = id === 'scrWork'; $('app').hidden = !inn; document.body.classList.toggle('out', !inn); document.body.classList.remove('starting'); const s = $('splash'); if (s) s.remove(); if (!inn) { stopOthers(); shutAll(); } };
+H.show = id => { const inn = id === 'scrWork'; $('app').hidden = !inn; document.body.classList.toggle('out', !inn); document.body.classList.remove('starting'); const s = $('splash'); if (s) s.remove(); if (!inn) { stopOthers(); shutAll(); page = 'today'; } };
 H.project = p => {
   starting = true; setTimeout(() => { starting = false; }, 0); if (!PAGES.today) return; S.local.opened = { ...(S.local.opened || {}), [p.id]: Date.now() }; saveLocal();
   if (p.cover && !/^https?:|^data:|^\//.test(p.cover)) p.cover = ''; if (!TABS().some(t => t[0] === page) && page !== 'tools') page = 'today'; frame(); PAGES.jobOpened && PAGES.jobOpened(p); go(link ? 'defects' : page === 'tool' ? 'record' : page);
@@ -55,13 +55,14 @@ H.project = p => {
 H.projects = async () => { H.show('scrWork'); await loadJobs(); if (JOBS.list.length) { S.project = null; $('view').hidden = false; $('def').hidden = $('tool').hidden = true; $('top').innerHTML = ''; $('tabs').innerHTML = ''; $('view').innerHTML = `<div class="lead"><h1>Your jobs</h1><p>Pick one to open it.</p></div><div class="panel flush"><ul class="rows">${JOBS.list.map(p => `<li><button class="row" data-job="${esc(p.id)}">${cover(p)}<span><strong>${esc(p.name)}</strong><small>${esc(p.client || '')}</small></span>${ic('next', 'soft')}</button></li>`).join('')}</ul></div>`; $('view').onclick = e => { const b = e.target.closest('[data-job]'); if (b) { $('view').onclick = null; openJob(b.dataset.job); } }; } else { location.href = 'index.html?classic'; } };
 H.render = () => { if (PAGES.today && link && S.defects.length) { const l = link; link = null; PAGES.link(l); return; } refresh(); };
 H.data = () => refresh();
+H.update = reload => note('A newer version is ready', { act: 'Update', go: reload, ms: 60000 });
 H.module = m => { if (starting) return; if (m === 'defects') { if (page !== 'defects') go('defects'); } else if (page !== 'tool' || tool !== m) { const T = PAGES.toolInfo(m); page = 'tool'; tool = m; shutAll(); document.body.dataset.page = 'tool'; document.body.dataset.tool = m; $('view').hidden = $('def').hidden = true; $('tool').hidden = false; mark(); $('toolHead').innerHTML = `<button class="rnd" data-bk aria-label="Back">${ic('back')}</button><div><h1>${esc(T.t)}</h1></div>`; $('toolHead').querySelector('[data-bk]').onclick = () => go(T.from || 'record'); scrollTo(0, 0); } };
 H.link = l => { link = l; if (PAGES.today && S.defects.length && !starting) { link = null; PAGES.link(l); } };
 
 export async function start() {
   App = await import('../js/app.js'); FM = await import('../js/fm.js');
   H.find = q => import('./find.js').then(m => m.find(typeof q === 'string' ? q : '')); $('toolBody').append($('fmView')); $('defMap').append($('planPane'));
-  const [d, t, r] = await Promise.all([import('./defects.js'), import('./today.js'), import('./pages.js')]); PAGES = { ...t.pages, ...r.pages, ...d.pages }; H.item = d.openItem; H.pins = d.drawPins; H.pinTap = d.pinTap;
+  const [d, t, r] = await Promise.all([import('./defects.js'), import('./today.js'), import('./pages.js')]); PAGES = { ...t.pages, ...r.pages, ...d.pages }; H.item = d.openItem; H.pins = () => d.paint(); H.pinTap = d.pinTap;
   // Pictures dropped or pasted go to whatever is open, or start a new defect on the Defects page
   const take = fs => { const im = fs.filter(f => /^image\//.test(f.type) || /\.(heic|jpe?g|png|webp)$/i.test(f.name || '')); if (!im.length || document.querySelector('.modal.show, #sheet.show, #mk.show')) return false; const f = TAKE.at(-1); if (f) f(im); else if (page === 'defects' && can.raise()) d.raise({ photos: im }); else return false; return true; };
   H.drop = take; document.addEventListener('paste', e => { const fs = [...((e.clipboardData || {}).items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean); if (fs.length && take(fs)) e.preventDefault(); });
