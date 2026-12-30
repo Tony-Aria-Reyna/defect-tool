@@ -225,6 +225,13 @@ async function firebaseStore() {
 }
 
 /* ------------------------------------------------------------------ Local (demo) */
+// The live database refuses a list held directly inside a list, and a change that carries a missing value. Practice refuses them too,
+// so a fault like that shows here before it reaches real records. gaps: also refuse missing values (changes are sent as they are).
+function fits(o, gaps, at) {
+  if (o === undefined) { if (gaps) throw new Error(`Unsupported field value: undefined (found in field ${at})`); return; }
+  if (Array.isArray(o)) o.forEach((x, i) => { if (Array.isArray(x)) throw new Error(`Nested arrays are not supported (found in field ${at})`); fits(x, gaps, `${at}.${i}`); });
+  else if (o && typeof o === 'object') Object.entries(o).forEach(([k, v]) => fits(v, gaps, at ? `${at}.${k}` : k));
+}
 async function localStore(dbName, asUser) {
   const db = await new Promise((res, rej) => { const r = indexedDB.open(dbName || 'resero-defects-demo', 1); r.onupgradeneeded = () => { r.result.createObjectStore('docs'); r.result.createObjectStore('files'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const rq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
@@ -251,8 +258,8 @@ async function localStore(dbName, asUser) {
     async listProjects() { return list('projects/'); },
     async getProject(pid) { const p = await get('projects/' + pid); return p ? { id: pid, ...p } : null; },
     async createProject(data) { const id = 'p' + Date.now().toString(36); await put('projects/' + id, { ...data, seq: 0, members: { [user.uid]: 'admin' }, memberUids: [user.uid], memberInfo: { [user.uid]: { name: user.name, email: user.email } }, created: new Date().toISOString() }); return id; },
-    async updateProject(pid, patch) { const p = await get('projects/' + pid); await put('projects/' + pid, { ...p, ...patch }); },
-    async userDoc(path) { return (await get(['timesheets', user.uid, ...path].join('/'))) || null; }, async setUserDoc(path, data) { await put(['timesheets', user.uid, ...path].join('/'), data); }, watchUserDoc() { return () => {}; }, async clockAccess() { return (await get('settings/timeclock')) || null; }, async listVariations(pid) { return (await list(`projects/${pid}/contract/`)).filter(x => x.kind === 'vpr'); }, async setClockAccess(d) { await put('settings/timeclock', d); },
+    async updateProject(pid, patch) { fits(patch, true, ''); const p = await get('projects/' + pid); await put('projects/' + pid, { ...p, ...patch }); },
+    async userDoc(path) { return (await get(['timesheets', user.uid, ...path].join('/'))) || null; }, async setUserDoc(path, data) { fits(data, true, ''); await put(['timesheets', user.uid, ...path].join('/'), data); }, watchUserDoc() { return () => {}; }, async clockAccess() { return (await get('settings/timeclock')) || null; }, async listVariations(pid) { return (await list(`projects/${pid}/contract/`)).filter(x => x.kind === 'vpr'); }, async setClockAccess(d) { await put('settings/timeclock', d); },
     async setMember(pid, uid, role) { const p = await get('projects/' + pid); if (role) p.members[uid] = role; else { delete p.members[uid]; delete (p.memberInfo || {})[uid]; } p.memberUids = Object.keys(p.members); await put('projects/' + pid, p); },
     async listInvites(pid) { return list(`projects/${pid}/invites/`); },
     async invite(pid, email, role, projectName) { const e = emailKey(email); await put(`projects/${pid}/invites/${e}`, { email: e, role, projectName, by: user.email, at: new Date().toISOString() }); return 'demo'; },
@@ -271,20 +278,20 @@ async function localStore(dbName, asUser) {
       const b = await rq(os('files').get(p)); return (urlCache[p] = b ? URL.createObjectURL(b) : '');
     },
     watchDefects(pid, cb0, onErr, sources) { const cb = sources && sources.length ? (l, m) => cb0(l.filter(d => sources.includes(d.source)), m) : cb0; (watchers[pid] = watchers[pid] || []).push(cb); emit(pid); return () => { watchers[pid] = (watchers[pid] || []).filter(x => x !== cb); }; },
-    async createDefect(pid, d) { const { id, ...rest } = d; await put(`projects/${pid}/defects/${id}`, rest); emit(pid); },
-    async updateDefect(pid, id, patch, newHistory) { const k = `projects/${pid}/defects/${id}`; const d = (await get(k)) || {}; const p = { ...patch }; delete p.id; delete p.history; const h = (d.history || []).concat(newHistory || []); await put(k, { ...d, ...p, history: h }); emit(pid); },
+    async createDefect(pid, d) { const { id, ...rest } = d; fits(rest, false, ''); await put(`projects/${pid}/defects/${id}`, rest); emit(pid); },
+    async updateDefect(pid, id, patch, newHistory) { const k = `projects/${pid}/defects/${id}`; const d = (await get(k)) || {}; const p = { ...patch }; delete p.id; delete p.history; fits(p, true, ''); fits(newHistory || [], true, 'history'); const h = (d.history || []).concat(newHistory || []); await put(k, { ...d, ...p, history: h }); emit(pid); },
     async deleteDefect(pid, id) { await del(`projects/${pid}/defects/${id}`); emit(pid); },
     async releaseRef(pid, n, highestLeft) { const p = await get('projects/' + pid); if ((p.seq || 0) === n) { p.seq = highestLeft; await put('projects/' + pid, p); } },
     async nextRef(pid, prefix) { const p = await get('projects/' + pid); p.seq = (p.seq || 0) + 1; await put('projects/' + pid, p); return (prefix || 'D') + '-' + String(p.seq).padStart(3, '0'); },
     async getPrivate(pid, which) { return (await get(`projects/${pid}/private/${which || 'ai'}`)) || {}; },
-    async setPrivate(pid, data, which) { const k = `projects/${pid}/private/${which || 'ai'}`; await put(k, { ...((await get(k)) || {}), ...data }); },
+    async setPrivate(pid, data, which) { fits(data, true, ''); const k = `projects/${pid}/private/${which || 'ai'}`; await put(k, { ...((await get(k)) || {}), ...data }); },
     watchColl(pid, coll, cb) { const k = pid + '/' + coll; (watchers[k] = watchers[k] || []).push(cb); emitC(pid, coll); return () => { watchers[k] = (watchers[k] || []).filter(x => x !== cb); }; },
-    async saveItem(pid, coll, o) { const { id, ...rest } = o; coll = R(coll, id); await put(`projects/${pid}/${coll}/${id}`, rest); emitC(pid, coll); },
-    async patchItem(pid, coll, id, patch, newHistory) { coll = R(coll, id); const k = `projects/${pid}/${coll}/${id}`; const d = (await get(k)) || {}; const p = { ...patch }; delete p.id; if (newHistory && newHistory.length) p.history = (d.history || []).concat(newHistory); await put(k, { ...d, ...p }); emitC(pid, coll); },
+    async saveItem(pid, coll, o) { const { id, ...rest } = o; coll = R(coll, id); fits(rest, false, ''); await put(`projects/${pid}/${coll}/${id}`, rest); emitC(pid, coll); },
+    async patchItem(pid, coll, id, patch, newHistory) { coll = R(coll, id); const k = `projects/${pid}/${coll}/${id}`; const d = (await get(k)) || {}; const p = { ...patch }; delete p.id; fits(p, true, ''); fits(newHistory || [], true, 'history'); if (newHistory && newHistory.length) p.history = (d.history || []).concat(newHistory); await put(k, { ...d, ...p }); emitC(pid, coll); },
     async deleteItem(pid, coll, id) { coll = R(coll, id); await del(`projects/${pid}/${coll}/${id}`); emitC(pid, coll); },
     async listLog() { return []; },
-    async bulkSave(pid, coll, list, onProgress) { for (let i = 0; i < list.length; i++) { const { id, ...rest } = list[i]; await put(`projects/${pid}/${coll}/${id}`, rest); if (i % 20 === 0) onProgress && onProgress(i); } emitC(pid, coll); },
-    async bulkCreate(pid, list, onProgress) { for (let i = 0; i < list.length; i++) { const { id, ...rest } = list[i]; await put(`projects/${pid}/defects/${id}`, rest); if (i % 20 === 0) onProgress && onProgress(i); } emit(pid); },
+    async bulkSave(pid, coll, list, onProgress) { list.forEach(o => fits(o, false, '')); for (let i = 0; i < list.length; i++) { const { id, ...rest } = list[i]; await put(`projects/${pid}/${coll}/${id}`, rest); if (i % 20 === 0) onProgress && onProgress(i); } emitC(pid, coll); },
+    async bulkCreate(pid, list, onProgress) { list.forEach(o => fits(o, false, '')); for (let i = 0; i < list.length; i++) { const { id, ...rest } = list[i]; await put(`projects/${pid}/defects/${id}`, rest); if (i % 20 === 0) onProgress && onProgress(i); } emit(pid); },
   };
   return api;
 }

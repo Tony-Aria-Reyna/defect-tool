@@ -28,7 +28,7 @@ dictation with a Gemini helper, photos with markup, and branded exports (PDF sch
 - The current app calls `S.hook` at a few points (opening a project, drawing the list, opening an item). `index.html` leaves the hooks empty and behaves as before; `next/shell.js` fills them in.
 - Every change to a defect from the new screens goes through `next/moves.js` and is written exactly as the current app writes it.
 - `js/which.js` sends a device that has switched (`localStorage rs-app = next`) from `index.html` to `next.html`, keeping the link. "Use the current version" under More tools switches back.
-- Money page: one record per project, `contract/_money` (project admins only), brought in from a file with `"schema": "resero-money/1"`. Never commit such a file here: this repository is public.
+- Money page: one record per project, `contract/_money` (project admins only), brought in from a file with `"schema": "resero-money/1"`. Never commit such a file here: this repository is public. Pairs in the file are stored as `{ k, v }`, because Firestore does not hold a list inside a list. The practice store refuses what Firestore refuses (`fits` in `js/store.js`), so such a fault shows in practice first.
 
 ## Roles (per project)
 | Role | Can do |
