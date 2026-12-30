@@ -97,8 +97,13 @@ function infoSheet(x) {
 /* ================= tools ================= */
 // The four things people nearly always want, with the full set of choices one tap away. It covers what the list shows, or the ones chosen.
 export function shareSheet() {
-  const n = App.filtered().length, L = sheet('Print or send', `<p class="lede">${n === S.defects.length ? `All ${pl(n, 'defect')}` : `The ${pl(n, 'defect')} in the list now`}.</p><ul class="opts">${[['xPdf', 'file', 'PDF with photos and plans', 'To send to the builder and subcontractors'], ['xXls', 'record', 'Excel list', 'One row for each defect'], unitList(S.project).length && ['xUnits', 'home', 'Wall sheets', 'One page for each home, with tick boxes'], ['', 'filter', 'More choices', 'Formal schedule, comments, Procore, every file']].filter(Boolean).map(([k, i, t, s]) => `<li><button class="opt" data-k="${k}">${ic(i)}<span><strong>${t}</strong><small>${s}</small></span></button></li>`).join('')}</ul>`);
-  L.all('[data-k]').forEach(b => b.onclick = () => { L.shut(true); b.dataset.k ? out(b.dataset.k) : App.openExport(); });
+  const n = App.filtered().length, L = sheet('Print or send', `<p class="lede">${App.HOOK.only ? `The ${n === 1 ? 'one' : n} you chose` : n === S.defects.length ? `All ${pl(n, 'defect')}` : `The ${pl(n, 'defect')} in the list now`}.</p><ul class="opts">${[['xPdf', 'file', 'PDF with photos and plans', 'To send to the builder and subcontractors'], ['xXls', 'record', 'Excel list', 'One row for each defect'], unitList(S.project).length && ['xUnits', 'home', 'Wall sheets', 'One page for each home, with tick boxes'], ['', 'filter', 'More choices', 'Formal schedule, comments, Procore, every file']].filter(Boolean).map(([k, i, t, s]) => `<li><button class="opt" data-k="${k}">${ic(i)}<span><strong>${t}</strong><small>${s}</small></span></button></li>`).join('')}</ul>`);
+  L.all('[data-k]').forEach(b => b.onclick = () => { L.shut(true); b.dataset.k ? make(b.dataset.k) : App.openExport(); });
+}
+// Makes the file with the usual settings, keeping the older box out of sight; the finished file is then offered to save or share
+function make(k) {
+  App.openExport(); const m = $('modal'), b = $(k), st = $('xSt'); if (!b) return; m.classList.add('quiet'); note('Making it…', { ms: 120000 }); b.click(); let said = '';
+  const t = setInterval(() => { const busy = b.isConnected && b.disabled && m.classList.contains('show'); if (busy) { const s = st && st.textContent; if (s && s !== said) { said = s; note(s, { ms: 120000 }); } return; } clearInterval(t); m.classList.remove('quiet'); if (b.isConnected && m.classList.contains('show')) $('xX').click(); note('Ready', { ms: 900 }); }, 200);
 }
 const menu = (id, page) => { App.openMenu(page); const b = $(id); if (b) b.click(); else { note('That is not available here'); $('mX') && $('mX').click(); } }, out = id => { App.openExport(); const b = $(id); if (b) b.click(); };
 let TQ = '';

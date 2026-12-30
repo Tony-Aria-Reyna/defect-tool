@@ -31,6 +31,8 @@ export const unitWord = p => (p || S.project || {}).unitWord || 'Unit';
 const floor = l => !l ? '' : /^(ground|first|second|third|fourth|lower|upper)$/i.test(l) ? l + ' floor' : /^g$/i.test(l) ? 'Ground floor' : /^\d+$/.test(l) ? 'Level ' + l : l;
 const block = b => !b ? '' : /^(block|building|site|exterior|external)/i.test(b) || String(b).length > 3 ? String(b) : 'Block ' + b;
 export const placeShort = d => d.unit ? `${unitWord()} ${d.unit}` : /^ext/i.test(d.block || '') ? (d.room || 'Outside') : [block(d.block), d.room || ''].filter(Boolean).join(', ') || (d.general ? 'Whole building' : 'No place yet');
+// For a heading that has the block and floor written under it
+export const placeHead = d => d.unit ? placeShort(d) : d.room || placeShort(d);
 export const placeRoom = d => [d.unit ? d.room : '', d.surface && d.surface !== 'Floor' ? d.surface : '', d.item].filter(Boolean).join(', ');
 export const placeLong = d => [block(d.block), floor(d.level).replace(/^./, c => d.block ? c.toLowerCase() : c)].filter(Boolean).join(', ');
 export { floor, block };

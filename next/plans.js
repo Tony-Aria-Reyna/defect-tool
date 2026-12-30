@@ -20,6 +20,6 @@ const elevFor = d => { const w = (/\b(north|south|east|west)\b/i.exec(`${d.room 
 export async function pinRun(L) {
   if (!L.length) return note('Every open defect has a pin'); let n = 0;
   for (const [i, d] of L.entries()) { const h = d.unit && unitZone(d.unit), ev = !h && elevFor(d), bp = !h && !ev && d.block && S.plans.find(p => p.kind !== 'elevation' && String(p.block).toUpperCase() === String(d.block).toUpperCase()); const a = await askPlace({ title: `${i + 1} of ${L.length}. ${d.title || d.id}`, sub: [placeShort(d), placeRoom(d)].filter(Boolean).join(', '), unit: d.unit, plan: h ? h.p.id : ev ? ev.id : bp ? bp.id : '', photo: (d.photos || [])[0], photos: d.photos, skip: true }); if (!a) break; if (a === 'skip') continue;
-    const patch = App.pinPatch(d, a.plan, a.x, a.y); if (a.surface) patch.surface = a.surface; try { await S.store.updateDefect(S.project.id, d.id, { ...patch, needsPin: false }); Object.assign(d, patch); n++; } catch (e) { note('Could not save the pin: ' + App.friendly(e), { ms: 7000 }); break; } }
+    const patch = App.pinPatch(d, a.plan, a.x, a.y); if (a.surface) patch.surface = a.surface; if (a.room) patch.room = a.room; try { await S.store.updateDefect(S.project.id, d.id, { ...patch, needsPin: false }); Object.assign(d, patch); n++; } catch (e) { note('Could not save the pin: ' + App.friendly(e), { ms: 7000 }); break; } }
   App.render(); note(n ? `${pl(n, 'pin')} added` : 'No pins added');
 }

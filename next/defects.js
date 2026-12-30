@@ -4,7 +4,7 @@ import * as App from '../js/app.js';
 import { hit as finds } from '../js/search.js';
 import { pinLabel } from '../js/exports.js';
 import { $, esc, ic, wide, sheet, pick, note, dm, nat, pl, today, calm } from './ui.js';
-import { state, late, chipsFor, con, Con, placeShort, placeRoom, placeLong, unitWord, floor, block } from './words.js';
+import { state, late, chipsFor, con, Con, placeShort, placeHead, placeRoom, placeLong, unitWord, floor, block } from './words.js';
 import { go, badge, where } from './shell.js';
 import { openItem, closeItem, itemOpen, refreshItem, floorSpot, spotPic, textSheet, dateSheet } from './item.js';
 import { step, STEP, change, needsReason } from './moves.js';
@@ -62,7 +62,7 @@ const thumbs = new Map();
 function drawList() {
   const c = counts(), L = list(), more = KEYS.filter(k => F[k]).length + (F.late ? 1 : 0), toCheck = S.defects.filter(d => state(d).k === 'check' && (!F.unit || String(d.unit) === F.unit)), nOver = S.defects.filter(d => late(d) && match(d, { anyChip: true })).length, unp = can.edit() ? App.unpinned().length : 0, el = $('defList'), y = el.scrollTop;
   const dots = { check: 'pink', them: 'amber', todo: 'pink', wait: 'amber', disp: 'over', done: '' };
-  const by = order === 'place'; let last = null; const rows = L.slice(0, 400).map(d => { const g = placeShort(d), h = by && !F.unit && g !== last ? `<li class="grp"><button ${d.unit ? `data-unit="${esc(d.unit)}"` : ''}><strong>${esc(g)}</strong><span>${esc(d.unit || d.block ? placeLong(d) : '')}</span></button></li>` : ''; last = g; return h + rowHtml(d, { place: !by && !F.unit, pick: PICK }); }).join('');
+  const by = order === 'place'; let last = null; const rows = L.slice(0, 400).map(d => { const g = d.unit ? 'u' + d.unit : placeShort(d) + placeLong(d), h = by && !F.unit && g !== last ? `<li class="grp"><button ${d.unit ? `data-unit="${esc(d.unit)}"` : ''}><strong>${esc(placeHead(d))}</strong><span>${esc(d.unit || d.block ? placeLong(d) : '')}</span></button></li>` : ''; last = g; return h + rowHtml(d, { place: !by && !F.unit, pick: PICK }); }).join('');
   drawPick(L); el.innerHTML = `<div class="dh">${PICK ? `<div class="focus"><button class="rnd" data-unpick aria-label="Stop choosing">${ic('close')}</button><div><h1>Choose defects</h1><p>${wide() ? 'Click' : 'Tap'} each one, then say what to do with them.</p></div></div>` : F.unit ? `<div class="focus"><button class="rnd" data-nounit aria-label="Back to all">${ic('back')}</button><div><h1>${esc(unitWord())} ${esc(F.unit)}</h1><p>${esc(placeLong(App.unitInfo(F.unit) || {}))}</p></div></div>` : `<h1 class="big1">Defects</h1>`}
     <div class="acts" ${PICK ? 'hidden' : ''}>${toCheck.length ? `<button class="b go" data-round>${toCheck.length === 1 ? 'Check this one' : `Check ${F.unit ? 'these' : 'all'} ${toCheck.length}`}</button>` : ''}${can.raise() ? `<button class="b" data-raise>${ic('plus')}Raise one</button>` : ''}</div></div>
     <div class="find ${F.find || F.q ? '' : 'shy'}"><input type="search" class="q" placeholder="Number, words, trade or place" aria-label="Search defects" value="${esc(F.q)}"></div>
