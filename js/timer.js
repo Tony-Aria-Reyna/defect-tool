@@ -66,7 +66,10 @@ function activate() {
 }
 
 /* ---------- the chip in the header, on every screen ---------- */
+// What the clock is doing, for the new app's own button: null when it is not switched on
+export const status = () => { if (!T.root || !T.root.on) return null; const r = running(), d = new Date(); return { running: !!r, paused: !!(r && r.pausedAt), job: r ? jname(job(r.jobId)) : '', time: r ? hm(minsOf(r)) : '', remind: !r && cfg().nag !== false && d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() >= 7 && d.getHours() < 18 }; };
 function chips() {
+  if (S.hook && S.hook.clock) S.hook.clock();
   document.querySelectorAll('header.top').forEach(h => {
     let b = h.querySelector('.tclk');
     if (!T.root || !T.root.on) { if (b) b.remove(); return; }
