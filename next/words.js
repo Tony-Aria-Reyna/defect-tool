@@ -18,6 +18,8 @@ export function state(d) {
   const w = who(d); return { k: 'them', t: 'With ' + w, tone: 'them' };
 }
 export const late = d => overdue(d);
+// Some accounts have no name, only the front of an email address: nicholas.smith reads as Nicholas
+export const person = w => { const t = String(w || '').trim(); return !t || /\s/.test(t) ? t : t.split('@')[0].split(/[._]/).filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)).join(' '); };
 // Is this me? Names in the record are typed by hand, so a first name or an email is enough
 export const isMe = o => { const t = String(o || '').toLowerCase(), n = String(S.user.name || '').toLowerCase(); return !!t && (new RegExp(`\\b${first(n).replace(/\W/g, '') || '-'}\\b`).test(t) || t.includes(String(S.user.email || '-').toLowerCase()) || /^resero\b/.test(t)); };
 export const withMe = x => isMe(x.owner) || isMe(x.person);

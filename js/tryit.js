@@ -63,7 +63,7 @@ let barBusy = false;
 export function chip() {
   if (X.bar && S.testMode && !barBusy) { barBusy = true; try { X.bar(); } finally { barBusy = false; } }
   let c = $('tryChip'); const s = S.local.tryit;
-  if (!s || !s.role || s.sent) { if (c) c.remove(); return; }
+  if (!s || !s.role || s.sent || (S.hook && S.hook.next && !S.testMode)) { if (c) c.remove(); return; }
   if (!c) { c = document.createElement('button'); c.id = 'tryChip'; c.className = 'trychip'; document.body.appendChild(c); c.onclick = () => S.testMode ? sheet() : start(); }
   const L = TASKS[roleKey(s.role)], n = L.filter((_, i) => s.r[i]).length; c.innerHTML = `🧪 Try-out steps <b>${n}/${L.length}</b>`;
 }

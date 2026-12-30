@@ -6,7 +6,7 @@ import { newPhoto, markup } from '../js/photos.js';
 import { dictate, holdToTalk, stopDictation, aiCall } from '../js/ai.js';
 import { pinLabel } from '../js/exports.js';
 import { $, esc, ic, wide, layer, sheet, pick, askYes, note, dm, dmy, ago, first, nat, daysTo, today, isoDay, taking } from './ui.js';
-import { state, late, placeShort, placeRoom, placeLong, unitWord, Con, con } from './words.js';
+import { state, late, placeShort, placeRoom, placeLong, unitWord, Con, con, person } from './words.js';
 import { step, STEP, change, needsReason, addPhotos, remove, movesFor } from './moves.js';
 let L = null, cur = null, openAll = false, draftPh = [];
 export const itemOpen = () => cur;
@@ -32,7 +32,7 @@ function draw() {
     <p class="stt"><b class="pill ${s.tone}">${esc(s.t)}</b>${od ? `<span class="late">Overdue. It was due ${dm(d.targetDate)}.</span>` : d.targetDate && !/Closed|Ready/.test(d.status) ? `<span class="soft">Due ${dm(d.targetDate)}</span>` : ''}</p>
     <h1>${esc(d.title || 'No title yet')}</h1><p class="place"><strong>${esc([placeShort(d), placeRoom(d)].filter(Boolean).join(', '))}</strong>${d.unit || d.block ? `<span>${esc(placeLong(d))}</span>` : ''}</p>
     ${d.aiPending ? '<p class="said">This was spoken with no signal. The wording is filled in when the phone is back in service.</p>' : ''}
-    ${say ? `<div class="said"><strong>${esc(first(say.h.who) || Con())} ${esc(say.say)}</strong><span class="soft">${ago(say.h.t)}</span>${say.text ? `<p>${esc(say.text)}</p>` : ''}${pics(say.h, T.indexOf(say))}</div>` : ''}
+    ${say ? `<div class="said"><strong>${esc(first(person(say.h.who)) || Con())} ${esc(say.say)}</strong><span class="soft">${ago(say.h.t)}</span>${say.text ? `<p>${esc(say.text)}</p>` : ''}${pics(say.h, T.indexOf(say))}</div>` : ''}
     <div class="txt"><h3>What is wrong</h3><p>${esc(d.desc || 'Not described yet.')}</p>${d.action ? `<h3>What to do</h3><p>${esc(d.action)}</p>` : ''}${word ? `<button class="lk" data-words>${ic('edit')}Change the wording</button>` : ''}</div>
     <ul class="set">${details(d, edit).join('')}</ul>${openAll ? '' : `<button class="lk pad0" data-all>${ic('down')}All details</button>`}
     ${(d.files || []).length ? `<h3 class="ht">Files</h3><ul class="set">${d.files.map((f, n) => `<li><button data-file="${n}">${ic('file')}<span>${esc(f.name)}</span>${ic('next', 'soft')}</button></li>`).join('')}</ul>` : ''}
@@ -44,7 +44,7 @@ function draw() {
 }
 const canEdit = d => can.raise() && !App.limited(d) && !can.viewer;
 const pics = (h, n) => (h.photos || []).length ? `<div class="tp">${h.photos.map((_, k) => `<button data-hp="${n},${k}"><img data-h="${n},${k}" alt="Photo with this message"></button>`).join('')}</div>` : '';
-function bubble(x, n) { const me = x.h.who === S.user.name; return `<li class="${me ? 'me' : ''} ${x.tone}"><span class="ini2">${esc((x.h.who || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><div><p class="by"><strong>${esc(me ? 'You' : x.h.who || 'Someone')}</strong> ${esc(x.say)}<time>${esc(dm(x.h.t))}</time></p>${x.text ? `<p>${esc(x.text)}</p>` : ''}${pics(x.h, n)}</div></li>`; }
+function bubble(x, n) { const me = x.h.who === S.user.name; return `<li class="${me ? 'me' : ''} ${x.tone}"><span class="ini2">${esc((person(x.h.who) || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span><div><p class="by"><strong>${esc(me ? 'You' : person(x.h.who) || 'Someone')}</strong> ${esc(x.say)}<time>${esc(dm(x.h.t))}</time></p>${x.text ? `<p>${esc(x.text)}</p>` : ''}${pics(x.h, n)}</div></li>`; }
 const fillPics = (root, T) => root.querySelectorAll('img[data-h]').forEach(async im => { const [n, k] = im.dataset.h.split(',').map(Number); try { im.src = await App.photoSrc(T[n].h.photos[k]); } catch (e) {} });
 
 // The place on the drawing, close enough to read, with the pin on it
