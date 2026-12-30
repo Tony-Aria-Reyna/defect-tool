@@ -40,10 +40,10 @@ export function start(pid) {
   const mergeDocs = () => { fm().docs = [...parts.docs.filter(d => !RIDS.has(d.id)), ...parts.rdocs.map(d => ({ ...d, restricted: true }))]; };
   const watched = ['assets', 'docs', 'tasks', 'systems', 'guide', 'actions'].filter(c => NEED[c].some(mayUse)); loaded = new Set();
   const arrived = c => { if (loaded.has(c)) return; loaded.add(c); if (['assets', 'tasks', 'systems', 'actions'].filter(x => watched.includes(x)).every(x => loaded.has(x))) setTimeout(() => { if (S.project && S.project.id === pid) maybeDuePrompt(); }, 1500); };
-  watched.forEach(c => unsubs.push(S.store.watchColl(pid, c, l => { if (c === 'docs') { parts.docs = l; mergeDocs(); } else fm()[c] = l; arrived(c); if (cur !== 'defects') render(); }, e => { console.warn(c, e); arrived(c); })));
+  watched.forEach(c => unsubs.push(S.store.watchColl(pid, c, l => { if (c === 'docs') { parts.docs = l; mergeDocs(); } else fm()[c] = l; arrived(c); if (S.hook && S.hook.data) S.hook.data(c); if (cur !== 'defects') render(); }, e => { console.warn(c, e); arrived(c); })));
   if (canRestricted() && NEED.docs.some(mayUse)) unsubs.push(S.store.watchColl(pid, 'rdocs', l => { parts.rdocs = l; RIDS = new Set(l.map(d => d.id)); mergeDocs(); if (cur !== 'defects') render(); }, e => console.warn('rdocs', e)));
   // the contract administrator's section: admins only (the rules refuse everyone else)
-  if (can.realAdmin()) unsubs.push(S.store.watchColl(pid, 'contract', l => { fm().contract = l; if (cur === 'contract' || cur === 'markup') render(); }, e => console.warn('contract', e)));
+  if (can.realAdmin()) unsubs.push(S.store.watchColl(pid, 'contract', l => { fm().contract = l; if (S.hook && S.hook.data) S.hook.data('contract'); if (cur === 'contract' || cur === 'markup') render(); }, e => console.warn('contract', e)));
   // the client decision page: admins publish and record, the client's team answers (the rules refuse everyone else)
   if (can.realAdmin() || (S.role === 'client' && D3.isOn())) unsubs.push(S.store.watchColl(pid, 'decide', l => { fm().decide = l; if (['decide', 'dash', 'contract'].includes(cur)) render(); }, e => console.warn('decide', e)));
   // the site finder, for new-development projects: admins and editors only (the rules refuse everyone else)
@@ -51,13 +51,13 @@ export function start(pid) {
   const first = [...document.querySelectorAll('#modbar button')].find(b => !b.hidden);
   setModule(can.client() && mayUse('dash') ? 'dash' : mayUse('defects') || !first ? 'defects' : first.dataset.m);
 }
-const useMod = m => m === 'contract' || m === 'markup' ? can.admin() : m === 'sites' ? SF.isOn(S.project) && can.edit() && !S.viewAs : m === 'decide' ? D3.isOn() && (can.admin() || can.client()) : mayUse(m === 'actions' ? 'comp' : m);
+export const useMod = m => m === 'contract' || m === 'markup' ? can.admin() : m === 'sites' ? SF.isOn(S.project) && can.edit() && !S.viewAs : m === 'decide' ? D3.isOn() && (can.admin() || can.client()) : mayUse(m === 'actions' ? 'comp' : m);
 export function stop() { unsubs.forEach(u => u && u()); unsubs = []; }
 export function goTo(m, q) { Object.assign(F, { q: q || '', sys: '', st: '', type: '', cat: '' }); if (m === 'maint') F.win = 'all'; setModule(m); }
 export function setModule(m) {
   if (!useMod(m)) { const f = [...document.querySelectorAll('#modbar button')].find(b => !b.hidden); if (!f || f.dataset.m === m) return; m = f.dataset.m; }
   if (m !== 'defects' && !Nav.isOpen('module')) Nav.open('module', () => setModule('defects')); if (m === 'defects') Nav.closed('module');
-  cur = m; document.querySelectorAll('#modbar button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  cur = m; if (S.hook && S.hook.module) S.hook.module(m); document.querySelectorAll('#modbar button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   $('scrWork').classList.toggle('fm', m !== 'defects'); if (m === 'defects') { X.render && X.render(); return; } render();
 }
 function render() { ({ dash, assets, maint, comp, docs, contacts: contactsView, guide: Guide.view, actions: Act.view, contract: Ctr.view, sites: SF.view, decide: D3.view, markup: Mk.view })[cur]?.(); }
@@ -70,10 +70,10 @@ const days = iso => iso ? Math.round((new Date(iso + 'T00:00') - new Date(todayI
 export const freqText = t => t.freqN ? (t.freqN == 1 ? 'Every ' + UNITS[t.freqUnit] : `Every ${t.freqN} ${t.freqUnit}`) : 'One-off';
 const dueBadge = iso => { const d = days(iso); if (d == null) return '<span class="st st-grey">No date</span>'; if (d < 0) return `<span class="st st-bad">${-d} day${d === -1 ? '' : 's'} overdue</span>`; if (d === 0) return '<span class="st st-warn">Due today</span>'; if (d <= 30) return `<span class="st st-warn">Due in ${d} day${d === 1 ? '' : 's'}</span>`; return `<span class="st st-info">${nzDate(iso)}</span>`; };
 const stBadge = s => `<span class="st ${s === 'Received' ? 'st-ok' : s === 'Not received' ? 'st-bad' : s === 'Not applicable' ? 'st-grey' : 'st-warn'}">${esc(s || '')}</span>`;
-const pcDate = () => S.project.pcDate || '';
+export const pcDate = () => S.project.pcDate || '';
 export function warrantyExpiry(w) { const st = w.start || pcDate(); if (!st || !w.months) return ''; return addFreq(st, +w.months, 'months'); }
 function assetExpiry(a) { const e = (a.warranties || []).map(warrantyExpiry).filter(Boolean).sort(); return e[0] || ''; }
-const sysShort = s => String(s || '').replace(/^(\d\d) .*/, '$1');
+export const sysShort = s => String(s || '').replace(/^(\d\d) .*/, '$1');
 const sysOpts = (v, blank) => opts(SYSTEMS, v, blank);
 const nextRef = (list, pre) => { let n = 0; list.forEach(x => { const m = new RegExp('^' + pre + '-(\\d+)$').exec(x.ref || ''); if (m) n = Math.max(n, +m[1]); }); return pre + '-' + String(n + 1).padStart(3, '0'); };
 const who = () => S.user.name, nowISO = () => new Date().toISOString();
@@ -193,7 +193,7 @@ function wireDue(root, L, redraw) {
 // When the owner's team opens the project, anything overdue or due within a week comes up first (once a day)
 let duePrompted = '', loaded = new Set();
 function maybeDuePrompt(tries = 0) {
-  if (!S.project || !can.client() || duePrompted === S.project.id) return;
+  if (!S.project || !can.client() || duePrompted === S.project.id || (S.hook && S.hook.next)) return;   // the new app's Today page already says it
   if ($('modal').classList.contains('show')) { if (tries < 6) setTimeout(() => maybeDuePrompt(tries + 1), 5000); return; }
   duePrompted = S.project.id; const key = 'rd-due-' + S.project.id, today = todayISO();
   try { if (localStorage.getItem(key) === today) return; } catch (e) {}
@@ -204,7 +204,7 @@ function maybeDuePrompt(tries = 0) {
     <div class="act"><button id="dpX">Later</button><button class="go" id="dpGo">See everything that is due</button></div>`);
   wireDue($('dpL'), L, () => {}); $('dpX').onclick = closeModal; $('dpGo').onclick = () => { closeModal(); setModule('dash'); };
 }
-function keyDates() {
+export function keyDates() {
   const p = S.project;
   modal(`<h2>Key dates</h2><div class="grid">
     <label class="f">Practical completion<input type="date" id="kPc" value="${esc(p.pcDate || '')}"></label>
@@ -219,7 +219,7 @@ function keyDates() {
   $('kOk').onclick = async () => { const patch = { pcDate: $('kPc').value, dnpMonths: +$('kDnp').value || 12, cccDate: $('kCcc').value, bwofDue: $('kBw').value, csNumber: $('kCs').value.trim(), iqp: $('kIqp').value.trim() }; await S.store.updateProject(S.project.id, patch); Object.assign(S.project, patch); closeModal(); render(); toast('Saved'); };
 }
 
-function contactsDialog() {
+export function contactsDialog() {
   const p = S.project, C = (p.contacts || []).slice(); if (!C.length) C.push({ role: 'Property manager', name: p.client || '', phone: '', email: '', audience: 'Both' }, { role: 'After-hours maintenance', name: '', phone: '', email: '', audience: 'Both' }, { role: 'Main contractor (defects period)', name: p.contractor || '', phone: '', email: '', audience: 'FM' }, { role: 'IQP (compliance schedule)', name: p.iqp || '', phone: '', email: '', audience: 'FM' });
   const row = (c, i) => `<tr data-c="${i}"><td><input data-k="role" value="${esc(c.role || '')}"></td><td><input data-k="name" value="${esc(c.name || '')}"></td><td><input data-k="phone" value="${esc(c.phone || '')}"></td><td><input data-k="email" value="${esc(c.email || '')}"></td><td><select data-k="audience">${['Both', 'FM', 'Resident'].map(a => `<option ${a === (c.audience || 'Both') ? 'selected' : ''}>${a}</option>`).join('')}</select></td><td><button class="btn2 sm" data-cx="${i}">✕</button></td></tr>`;
   const draw = () => { $('cT').innerHTML = '<tr><th>Role</th><th>Company / name</th><th>Phone</th><th>Email</th><th>Shown to</th><th></th></tr>' + C.map(row).join(''); document.querySelectorAll('[data-cx]').forEach(b => b.onclick = () => { grab(); C.splice(+b.dataset.cx, 1); draw(); }); };
@@ -293,7 +293,7 @@ function wireReq(reopen) {
   document.querySelectorAll('#s2Body img[data-snip]').forEach(async i => { try { i.src = await S.store.resolveUrl(i.dataset.snip); } catch (e) { i.remove(); } });
   document.querySelectorAll('#s2Body .reqsnip').forEach(r => r.onclick = async () => { const d = fm().docs.find(x => x.id === r.dataset.rd); if (!d) return; await tryCloseSheet(); if ($('sheet2').classList.contains('show')) return; DV.open(d, { markId: r.dataset.rm, ret: reopen }); });
 }
-function editAsset(a) {
+export function editAsset(a) {
   const isNew = !a; a = a ? JSON.parse(JSON.stringify(a)) : { id: uid(), ref: nextRef(fm().assets, 'A'), system: F.sys || SYSTEMS[1], status: 'Not received', warranties: [], om: true, maint: false, audience: 'FM' };
   const ro = !can.edit(); const docsL = fm().docs.filter(d => (d.assetIds || []).includes(a.id)); const tasksL = fm().tasks.filter(t => t.assetId === a.id);
   const wr = (w, i) => `<div class="wrow" data-w="${i}"><label class="f">Warranty<input data-k="label" value="${esc(w.label || '')}" placeholder="e.g. Materials"></label><label class="f">Given by<input data-k="party" value="${esc(w.party || '')}"></label><label class="f">Months<input data-k="months" type="number" value="${esc(w.months || '')}"></label><label class="f">Start (blank = PC)<input data-k="start" type="date" value="${esc(w.start || '')}"></label><label class="f">Expires<input disabled value="${esc(nzDate(warrantyExpiry(w)) || (w.months && !w.start ? 'Fills in after PC' : '-'))}"></label>${ro ? '' : `<button class="btn2 sm" data-wx="${i}">✕</button>`}</div>`;
@@ -403,7 +403,7 @@ function printRegister(R) {
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(S.project.name)} - Maintenance register</title><style>body{font:11px/1.35 Calibri,Arial,sans-serif;color:#111;margin:14mm}h1{font-size:18px;color:#011C35;margin:0}p{color:#555;margin:2px 0 10px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:4px 6px;text-align:left;vertical-align:top}th{background:#011C35;color:#fff}tr.g td{background:#e8eef3;font-weight:700;color:#011C35}thead{display:table-header-group}tr{page-break-inside:avoid}@page{size:A4 landscape;margin:10mm}</style></head><body><h1>Maintenance register</h1><p>${esc(S.project.name)}${S.project.client ? ' · ' + esc(S.project.client) : ''} · printed ${nzDate(todayISO())} · ${R.length} tasks</p><table><thead><tr>${REG_HEAD.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${R.map(r => { const g = r.sys !== last ? `<tr class="g"><td colspan="7">${esc(r.sys)}</td></tr>` : ''; last = r.sys; return g + `<tr>${r.cells.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></body></html>`);
   w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch (e) {} }, 400);
 }
-function editTask(t, preset) {
+export function editTask(t, preset) {
   const isNew = !t; t = t ? JSON.parse(JSON.stringify(t)) : { id: uid(), category: 'Planned maintenance', freqN: 12, freqUnit: 'months', system: F.sys || SYSTEMS[3], nextDue: '', responsible: '', ...(preset || {}) };
   const ro = !can.edit(), A = fm().assets.slice().sort((a, b) => natural(a.system, b.system));
   sheet(isNew ? 'New maintenance task' : t.title, `<div class="grid">
@@ -423,7 +423,7 @@ function editTask(t, preset) {
     onDelete: isNew ? null : () => S.store.deleteItem(S.project.id, 'tasks', t.id) });
   wireReq(() => { const x = fm().tasks.find(q => q.id === t.id); if (x) editTask(x); });
 }
-function completeTask(t) {
+export function completeTask(t) {
   if (!t) return;
   modal(`<h2>Mark done: ${esc(t.title)}</h2>
   <div class="grid"><label class="f">Date done<input type="date" id="cD" value="${todayISO()}"></label><label class="f">Next due<input type="date" id="cN" value="${t.freqN ? addFreq(todayISO(), t.freqN, t.freqUnit) : ''}"></label>
@@ -444,7 +444,7 @@ function completeTask(t) {
 
 /* ================================================================ COMPLIANCE (BWoF) */
 const clip = (t, n) => { t = String(t || '').replace(/\s*\n\s*/g, ' ').replace(/•\s*/g, '').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t; };
-function bwofYear() { const d = S.project.bwofDue; if (!d) return String(new Date().getFullYear()); return d.slice(0, 4); }
+export function bwofYear() { const d = S.project.bwofDue; if (!d) return String(new Date().getFullYear()); return d.slice(0, 4); }
 function comp() {
   const SY = fm().systems.slice().sort((a, b) => natural(a.ss, b.ss)), p = S.project, yr = bwofYear(), T = fm().tasks;
   const bw = p.bwofDue ? days(p.bwofDue) : null;
@@ -464,7 +464,7 @@ function comp() {
   document.querySelectorAll('tr[data-id]').forEach(r => r.onclick = e => { if (e.target.closest('[data-12a]')) return; editSystem(fm().systems.find(s => s.id === r.dataset.id)); });
   document.querySelectorAll('[data-12a]').forEach(b => b.onclick = () => record12A(fm().systems.find(s => s.id === b.dataset['12a']), yr));
 }
-function editSystem(s) {
+export function editSystem(s) {
   const isNew = !s; s = s ? JSON.parse(JSON.stringify(s)) : { id: uid(), ss: '', name: '', cert12A: {} };
   sheet(isNew ? 'New specified system' : s.ss + ' ' + s.name, `<div class="grid">
     ${field('Specified system no.', 'yS', s.ss, 'placeholder="e.g. SS1/1"')}${field('Description', 'yN', s.name, 'placeholder="e.g. Automatic sprinkler system"')}
@@ -545,8 +545,8 @@ function docs() {
   document.querySelectorAll('tr[data-id]').forEach(r => r.onclick = e => { if (e.target.closest('[data-open]')) return; editDoc(fm().docs.find(d => d.id === r.dataset.id)); });
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openDoc(fm().docs.find(d => d.id === b.dataset.open)));
 }
-async function openDoc(d, opts) { if (!d) return; if (DV.isPdf(d)) return DV.open(d, opts || {}); const u = d.link || (d.url ? await S.store.resolveUrl(d.url) : ''); if (u) window.open(u, '_blank', 'noopener'); else toast('No file for this document'); }
-function editDoc(d) {
+export async function openDoc(d, opts) { if (!d) return; if (DV.isPdf(d)) return DV.open(d, opts || {}); const u = d.link || (d.url ? await S.store.resolveUrl(d.url) : ''); if (u) window.open(u, '_blank', 'noopener'); else toast('No file for this document'); }
+export function editDoc(d) {
   const isNew = !d; d = d ? JSON.parse(JSON.stringify(d)) : { id: uid(), type: 'Other', system: F.sys || '', assetIds: [], link: '' };
   const A = fm().assets.slice().sort((a, b) => natural(a.system, b.system)); const ro = !can.edit();
   const chips = () => (d.assetIds || []).map(id => { const a = A.find(x => x.id === id); return a ? `<span class="chip">${esc(a.element)}${ro ? '' : `<button data-rm="${esc(id)}">✕</button>`}</span>` : ''; }).join('') || '<span class="muted small">Not linked</span>';
@@ -625,7 +625,7 @@ export function restrictDialog() {
 // Phone numbers and email addresses are read from the documents themselves and offered as suggestions to confirm.
 const CO_SKIP = ['ltd', 'limited', 'nz', 'new', 'zealand', 'auckland', 'group', 'the', 'co', 'company', 'for', 'and'];
 const coKey = n => String(n || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9+& ]/g, ' ').split(/\s+/).filter(x => x && !CO_SKIP.includes(x)).slice(0, 2).join(' ');
-function directory() {
+export function directory() {
   const saved = S.project.directory || [], map = new Map(), R = S.project.contactRules || {}, same = R.same || {}, skip = new Set(R.skip || []);
   const get = name => { let k = coKey(name); if (k && same[k]) { name = same[k]; k = coKey(name); } if (!k || skip.has(k)) return null; if (!map.has(k)) map.set(k, { key: k, company: String(name).replace(/\s*\(.*?\)\s*/g, ' ').trim(), systems: new Set(), docs: [], emails: {}, phones: {}, ppl: {}, assets: [], saved: null }); return map.get(k); };
   for (const d of fm().docs) { if (!d.party) continue; const c = get(d.party); if (!c) continue; if (d.system) c.systems.add(d.system); c.docs.push(d); ((d.found || {}).e || []).forEach(e => c.emails[e] = (c.emails[e] || 0) + 1); ((d.found || {}).p || []).forEach(x => { x = Con.fmtPhone(x); c.phones[x] = (c.phones[x] || 0) + 1; }); ((d.found || {}).people || []).forEach(P => { const k = P.n.toLowerCase(); const q = c.ppl[k] || (c.ppl[k] = { n: P.n, docs: 0, src: [] }); q.docs++; if (q.src.length < 2) q.src.push(d.title); ['r', 'p', 'm', 'e', 'sure'].forEach(f => { if (P[f] && !q[f]) q[f] = P[f]; }); }); }
@@ -662,7 +662,7 @@ function contactsView() {
   if (can.edit() && unread && !scan.on && !scan.stopped && navigator.onLine) { readContacts(true); if (scan.on && !$('cScan')) document.querySelector('#fmView .fbar').insertAdjacentHTML('afterend', `<p class="muted small" id="cScan">Reading new documents for phone numbers and email addresses: ${scan.n} of ${scan.of}…</p>`); }   // new documents are read without being asked
   document.querySelectorAll('tr[data-k]').forEach(r => r.onclick = () => editContact(D.find(c => c.key === r.dataset.k)));
 }
-function editContact(c) {
+export function editContact(c) {
   const isNew = !c; c = c || { key: '', company: '', docs: [], assets: [], emailList: [], phoneList: [], people: [], work: '', saved: null };
   const sv = c.saved || {}, ro = !can.edit(); let others = (sv.people || []).map(x => ({ ...x }));
   const oth = () => others.length ? `<h3 class="sec">Other contacts at this company</h3>${others.map((P, i) => `<div class="prow"><div class="g"><b>${esc(P.n)}</b>${P.r ? ' <span class="muted">' + esc(P.r) + '</span>' : ''}<small>${esc([P.m, P.p, P.e].filter(Boolean).join(' · '))}</small></div>${ro ? '' : `<button class="btn2" data-rmp="${i}">Remove</button>`}</div>`).join('')}` : '';

@@ -27,9 +27,14 @@ import * as Setup from './setup.js';
 import * as Try from './tryit.js';
 import * as Clock from './timer.js';
 import * as Mail from './mailout.js';
-const SURFACES = ['Floor', 'Wall', 'Ceiling', 'Exterior cladding', 'Roof', 'Joinery', 'Services'];
+// The new app (next.html) runs on this same code and draws its own screens: it sets these, the current app leaves them empty.
+export const HOOK = S.hook = S.hook || {};
+const HOME = location.origin + location.pathname.replace(/next(\.html)?$/, '');   // links people share always point at the main address
+export const SURFACES = ['Floor', 'Wall', 'Ceiling', 'Exterior cladding', 'Roof', 'Joinery', 'Services'];
 
 let PV;                // plan viewer
+export const planView = () => PV;
+export const newId = uid;
 const urlCache = {};   // resolved image URLs
 // Every plan, ceiling, framing and elevation image is copied to the phone in the background when a project opens,
 // so switching between them works with poor or no reception. The service worker keeps them; already-kept ones are skipped.
@@ -43,14 +48,14 @@ export async function keepPlansOnPhone(loud) {
   for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(one));
   if (loud || bad) toast(bad ? `Saved ${ok} plan images to this device; ${bad} could not load (poor reception). They will be tried again next time.` : `All ${ok + (urls.size - todo.length)} plan images are saved on this device`, 6000);
 }
-async function imgUrl(u) { if (!u) return ''; if (urlCache[u]) return urlCache[u]; return (urlCache[u] = await S.store.resolveUrl(u)); }
+export async function imgUrl(u) { if (!u) return ''; if (urlCache[u]) return urlCache[u]; return (urlCache[u] = await S.store.resolveUrl(u)); }
 // does an image actually load (a stale storage link gives 403 and a blank plan)
 const imgOk = u => !u ? Promise.resolve(false) : /^(data|blob):/.test(u) ? Promise.resolve(true) : new Promise(res => { const i = new Image(), t = setTimeout(() => res(true), 8000); i.onload = () => { clearTimeout(t); res(true); }; i.onerror = () => { clearTimeout(t); res(navigator.onLine ? false : true); }; i.src = u; });
 async function fixPlanLink(p, key, nu) { try { if (key === 'floor') p.img = nu; else { const v = (p.views || []).find(x => x.key === key); if (!v) return; v.img = nu; } if (can.admin()) await S.store.savePlan(S.project.id, p); } catch (e) { console.warn('plan link not saved', e); } }
-async function photoSrc(p) { if (p.data) return p.data; if (p.pending) return await pendingUrl(p.id); return p.url ? await imgUrl(p.url) : ''; }
+export async function photoSrc(p) { if (p.data) return p.data; if (p.pending) return await pendingUrl(p.id); return p.url ? await imgUrl(p.url) : ''; }
 
 /* ================================================================ screens */
-function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); $('fab').style.display = id === 'scrWork' && can.raise() ? '' : 'none'; }
+function show(id) { if (HOOK.show) HOOK.show(id); document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); $('fab').style.display = id === 'scrWork' && can.raise() ? '' : 'none'; }
 
 async function boot() {
   initMarkup();
@@ -168,11 +173,12 @@ async function autoVerify() {
   const check = async () => { if (!S.user) return clearInterval(verifyTimer); if (!(await S.store.reloadUser())) return; clearInterval(verifyTimer); window.removeEventListener('focus', check); const m = $('pVerMsg'); if (m) m.textContent = 'Email confirmed. Opening your projects…'; try { const r = await S.store.claimReport(); if (r.n) toast('You have been added to ' + r.n + ' project' + (r.n > 1 ? 's' : '')); else if (m) { m.textContent = r.msg || ''; } } catch (e) {} showProjects(); };
   verifyTimer = setInterval(check, 4000); window.addEventListener('focus', check);
 }
-function friendly(e) { const c = (e && e.code) || ''; if (/popup-closed/.test(c)) return 'Sign-in window was closed.'; if (/unauthorized-domain/.test(c)) return 'This web address is not authorised in Firebase (Authentication > Settings > Authorised domains).'; if (/operation-not-allowed/.test(c)) return 'This sign-in method is not turned on in Firebase yet.'; if (/invalid-action-code|expired/.test(c)) return 'That sign-in link has expired or been used. Ask for a new one.'; if (/wrong-password|invalid-credential|invalid-login/.test(c)) return 'Wrong email or password. If you have not set a password yet, tap "Create a password".'; if (/user-not-found/.test(c)) return 'No password set for this email yet. Tap "Create a password".'; if (/weak-password/.test(c)) return 'Choose a stronger password (at least 8 characters).'; if (/too-many-requests/.test(c)) return 'Too many attempts. Wait a few minutes or use "Forgot password".'; if (/network-request-failed/.test(c)) return 'No connection. Sign-in needs data the first time; once signed in the app works offline.'; return (e && e.message) || String(e); }
-async function netbar() { const n = await outboxCount(); const b = $('netbar'); b.textContent = !navigator.onLine ? 'No coverage: everything you save stays on this phone and syncs when you are back in service' + (S.defects.filter(d => d.aiPending).length ? ` (${S.defects.filter(d => d.aiPending).length} site note${S.defects.filter(d => d.aiPending).length > 1 ? 's' : ''} waiting for the AI)` : '') + (n ? ` (${n} photo${n > 1 ? 's' : ''} waiting)` : '') : (n ? `Uploading ${n} photo${n > 1 ? 's' : ''}…` : ''); b.classList.toggle('show', !navigator.onLine || n > 0); }
+export function friendly(e) { const c = (e && e.code) || ''; if (/popup-closed/.test(c)) return 'Sign-in window was closed.'; if (/unauthorized-domain/.test(c)) return 'This web address is not authorised in Firebase (Authentication > Settings > Authorised domains).'; if (/operation-not-allowed/.test(c)) return 'This sign-in method is not turned on in Firebase yet.'; if (/invalid-action-code|expired/.test(c)) return 'That sign-in link has expired or been used. Ask for a new one.'; if (/wrong-password|invalid-credential|invalid-login/.test(c)) return 'Wrong email or password. If you have not set a password yet, tap "Create a password".'; if (/user-not-found/.test(c)) return 'No password set for this email yet. Tap "Create a password".'; if (/weak-password/.test(c)) return 'Choose a stronger password (at least 8 characters).'; if (/too-many-requests/.test(c)) return 'Too many attempts. Wait a few minutes or use "Forgot password".'; if (/network-request-failed/.test(c)) return 'No connection. Sign-in needs data the first time; once signed in the app works offline.'; return (e && e.message) || String(e); }
+export async function netbar() { const n = await outboxCount(); const b = $('netbar'); b.textContent = !navigator.onLine ? 'No coverage: everything you save stays on this phone and syncs when you are back in service' + (S.defects.filter(d => d.aiPending).length ? ` (${S.defects.filter(d => d.aiPending).length} site note${S.defects.filter(d => d.aiPending).length > 1 ? 's' : ''} waiting for the AI)` : '') + (n ? ` (${n} photo${n > 1 ? 's' : ''} waiting)` : '') : (n ? `Uploading ${n} photo${n > 1 ? 's' : ''}…` : ''); b.classList.toggle('show', !navigator.onLine || n > 0); }
 
 /* ================================================================ projects */
 export async function showProjects() {
+  if (HOOK.projects) return HOOK.projects();
   cleanupProject(); delete S.local.lastProject; saveLocal(); show('scrProjects');
   $('pUser').textContent = S.user.email + (S.sup ? ' · System admin' : '') + (isDemo() ? ' · DEMO' : '');
   $('plist').innerHTML = '<div class="empty">Loading projects…</div>';
@@ -212,11 +218,12 @@ export async function openProject(pid, quiet) {
     applyDeepLink(); Try.chip();
     const sc = myScope(); if (sc) S.project.sources = sc.slice();
     S.unsub = S.store.watchDefects(pid, list => { S.defects = list; filtersDirty = true; render(); flushOutbox().then(netbar).then(processPendingAI); }, e => toast('Sync problem: ' + friendly(e), 5000), sc);
+    if (HOOK.project) HOOK.project(S.project);
     FM.start(pid); setTab('list'); b && b.done(); return true;
   } catch (e) { b && b.done(); console.error(e); if (!quiet) toast('Could not open the project: ' + friendly(e), 5000); return false; }
 }
 // A link that opens one item: the project and the item, so it works for someone whose last project was a different one.
-export const itemLink = d => location.origin + location.pathname + '#p=' + encodeURIComponent(S.project.id) + '&id=' + encodeURIComponent(d.id);
+export const itemLink = d => HOME + '#p=' + encodeURIComponent(S.project.id) + '&id=' + encodeURIComponent(d.id);
 // The link is kept through sign-in (Google sign-in can come back without it)
 const LINK0 = (() => { try { const h = String(location.hash || ''); if (/(^|[#&])(id|sub|unit|p|site)=/.test(h)) sessionStorage.setItem('rd-link', h); return h || sessionStorage.getItem('rd-link') || ''; } catch (e) { return location.hash || ''; } })();
 const linkProject = () => { try { return new URLSearchParams(String(LINK0).replace(/^#/, '')).get('p') || ''; } catch (e) { return ''; } };
@@ -235,6 +242,7 @@ function applyDeepLink() {
     setTimeout(go, 600); return; }
   if (h.has('tryit')) { setTimeout(() => { if (S.project && !S.testMode) Try.start(); }, 1500); return; }
   if (h.get('p') && S.project && h.get('p') !== S.project.id) return;
+  if (HOOK.link) return HOOK.link({ id, sub, unit });
   const go = (k = 0) => { if (id) { const d = S.defects.find(q => q.id === id); if (d) { setTab('list'); openEditor(d); } else if (k < 8) setTimeout(() => go(k + 1), 1500); else toast(`${id} could not be found. It may have been deleted, or you may not have access to it.`, 8000); return; }
     Object.assign(S.F, { q: '', block: '', level: '', unit: '', sev: '', trade: '', resp: '', sub: '', review: false, toReview: false, overdue: false, back: false, fresh: false, mine: false }); S.F.status = new Set(['Open', 'In progress', 'Ready for review', 'Disputed']);
     if (sub) { const m = [...new Set(S.defects.map(d => d.subcontractor).filter(Boolean))].find(n => n.toLowerCase() === sub.toLowerCase()); if (m) S.F.sub = m; else S.F.q = sub; }
@@ -242,7 +250,7 @@ function applyDeepLink() {
   setTimeout(go, 2500);   // after the defects have loaded
 }
 export async function reloadProject() { const p = await S.store.getProject(S.project.id); S.project = withDefaults(p); S.plans = await S.store.listPlans(p.id); if (!S.plans.find(x => x.id === S.curPlan)) S.curPlan = S.plans[0] ? S.plans[0].id : null; applyProjectChrome(); initFilters(); renderPlanTabs(); await showPlan(S.curPlan); render(); }
-function applyProjectChrome() {
+export function applyProjectChrome() {
   const p = S.project; $('wTitle').firstChild.textContent = p.name; $('wSub').textContent = [p.address, p.client, ROLES[S.role] + (S.sup && S.role !== 'admin' ? ' (system admin)' : '')].filter(Boolean).join(' · ');
   $('bNew').style.display = can.raise() ? '' : 'none'; $('fab').style.display = can.raise() ? '' : 'none';
 }
@@ -310,7 +318,7 @@ export const overdue = d => !!d.targetDate && !['Closed', 'Ready for review'].in
 export const mineToInspect = d => d.status === 'Ready for review' && !can.contractor() && (can.admin() || d.createdBy === S.user.email || ownsRegister(d.source));
 export function filtered() {
   const F = S.F, q = F.q.trim().toLowerCase();
-  const r = S.defects.filter(d => (F.toReview ? mineToInspect(d) : F.overdue ? overdue(d) : F.back ? sentBack(d) : F.fresh ? isNew(d) : F.review ? (d.aiReview || d.aiPending) : F.status.has(d.status)) && mHas(F.block, d.block) && mHas(F.level, d.level) && (!F.unit || mv(F.unit).some(u => u === '-' ? !d.unit : String(d.unit) === u)) && mHas(F.sev, d.severity) && mHas(F.trade, d.trade) && mHas(F.resp, d.responsible) && mHas(F.sub, d.subcontractor) && mHas(F.by, d.source || '') && (!F.mine || d.createdBy === S.user.email) && (!q || Search.hit(q, d, [d.id, d.title, d.desc, d.element, d.room, 'unit ' + d.unit, d.trade, d.action, d.extRef, d.responsible, d.subcontractor, d.item, d.status].join(' '))));
+  const r = HOOK.only ? S.defects.filter(d => HOOK.only.has(d.id)) : S.defects.filter(d => (F.toReview ? mineToInspect(d) : F.overdue ? overdue(d) : F.back ? sentBack(d) : F.fresh ? isNew(d) : F.review ? (d.aiReview || d.aiPending) : F.status.has(d.status)) && mHas(F.block, d.block) && mHas(F.level, d.level) && (!F.unit || mv(F.unit).some(u => u === '-' ? !d.unit : String(d.unit) === u)) && mHas(F.sev, d.severity) && mHas(F.trade, d.trade) && mHas(F.resp, d.responsible) && mHas(F.sub, d.subcontractor) && mHas(F.by, d.source || '') && (!F.mine || d.createdBy === S.user.email) && (!q || Search.hit(q, d, [d.id, d.title, d.desc, d.element, d.room, 'unit ' + d.unit, d.trade, d.action, d.extRef, d.responsible, d.subcontractor, d.item, d.status].join(' '))));
   const ns = (a, b) => natural(a.id, b.id), pre = S.project.idPrefix + '-';
   if (F.sort === 'upd') r.sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   else if (F.sort === 'loc') r.sort((a, b) => natural(a.block || 'z', b.block || 'z') || (a.level || '').localeCompare(b.level || '') || natural(a.unit || 'zzz', b.unit || 'zzz') || ns(a, b));
@@ -321,6 +329,7 @@ export function filtered() {
 export async function render() {
   if (!S.project) return;
   if (filtersDirty) { initFilters(); filtersDirty = false; }
+  if (HOOK.render) return HOOK.render();
   const D = S.defects, c = {}; S.project.statuses.forEach(s => c[s] = 0); D.forEach(d => c[d.status] = (c[d.status] || 0) + 1);
   const maj = D.filter(d => d.status !== 'Closed' && isMajor(d)).length, codes = S.project.severities.map(sevCode), coded = codes.every(Boolean), byCat = coded ? S.project.severities.map((s, i) => [codes[i], D.filter(d => d.status !== 'Closed' && d.severity === s).length, s]) : null, tri = D.filter(d => d.status !== 'Closed' && d.severity === 'To triage').length;
   const pend = D.filter(d => d.aiPending).length, rev = D.filter(d => d.aiReview).length, toRev = D.filter(mineToInspect).length;
@@ -351,6 +360,7 @@ function filterChips() {
 }
 // A square cut-out of the plan centred on an item's pin. Plan images are decoded once and cut-outs are remembered.
 const planImgs = new Map(), snips = new Map();
+export const planImg = p => planImage(p);
 const planImage = p => { if (!planImgs.has(p.img)) planImgs.set(p.img, (async () => loadImage(await imgUrl(p.img)))().catch(e => { planImgs.delete(p.img); throw e; })); return planImgs.get(p.img); };
 export async function snip(d, px, span) {
   const p = S.plans.find(q => q.id === d.plan); if (!p || d.x == null) return '';
@@ -376,12 +386,12 @@ function snipWatch(root) {
 // The words a person wrote on an item (a comment, or the note given with a status change), newest first.
 const WF_LABELS = /^(Ready for inspection|Reopened and sent back|Accepted and closed|In progress|Completed and closed by the contractor|Disputed|Dispute agreed and closed): ([\s\S]+)$/;
 const SYS_TXT = /^(Changed |Raised|Imported|Added from|Pin placed|Unit |Filled in|Site note|Status |Ticked|Marked|Handwritten|Resolution note|Category set|Ready for inspection\.|Reopened and sent back\.|Accepted and closed\.|In progress\.|Completed and closed)/i;
-function humanNotes(d) {
+export function humanNotes(d) {
   return (d.history || []).slice().sort((a, b) => String(b.t || '').localeCompare(String(a.t || ''))).map(h => { const t = String(h.txt || ''), m = WF_LABELS.exec(t); if (m) return { h, label: m[1], text: m[2] }; if (!t.trim() || SYS_TXT.test(t)) return null; return { h, label: '', text: t }; }).filter(Boolean);
 }
 // The latest thing someone else said (so a contractor sees the reviewer's words and the reviewer sees the contractor's); failing that, the latest note of all.
 // The item record shows the latest note from anyone, your own included. The reply dialogs (Comment, Ready for inspection, Reopen) show what you are answering instead.
-function lastNote(d, others) { const L = humanNotes(d); return (others && L.find(n => n.h.who !== S.user.name)) || L[0] || null; }
+export function lastNote(d, others) { const L = humanNotes(d); return (others && L.find(n => n.h.who !== S.user.name)) || L[0] || null; }
 const lastNoteHtml = (d, title, others) => { const n = lastNote(d, others); return n ? `<div class="lastc"><div class="lch">${esc(title || 'Latest comment')} · ${esc(n.h.who || '')} · ${esc(nzDT(n.h.t))}${n.label ? ` <span class="hk">${esc(n.label)}</span>` : ''}</div><div class="lcrow"><div class="lct">${esc(n.text)}</div>${(n.h.photos || []).length ? `<div class="lcph"><img data-lcp="0" alt="Photo with this comment"><span class="phn">📷 ${n.h.photos.length}</span></div>` : ''}</div></div>` : ''; };
 // Wire the photo on the latest comment: tap opens them all, press and hold peeks.
 async function wireLastPhotos(root, d, others) { const n = lastNote(d, others), im = root && root.querySelector('img[data-lcp]'); if (!n || !im || !(n.h.photos || []).length) return; peekable(im); im.src = await photoSrc(n.h.photos[0]); im.onclick = e => { e.stopPropagation(); gallery(n.h.photos, 0, (d.id || '') + ' comment by ' + (n.h.who || '')); }; }
@@ -482,7 +492,7 @@ export async function gallery(photos, i, title) {
 // History: every entry shows who and when; a change of status shows the old and new status in their own colours.
 const WF_TO = [[/^Ready for inspection/i, 'Ready for review'], [/^(Accepted and closed|Completed and closed|Dispute agreed)/i, 'Closed'], [/^Disputed/i, 'Disputed'], [/^Reopened/i, 'Open'], [/^In progress/i, 'In progress'], [/^Ticked on the site sheet|^Marked "/i, null]];
 // Due dates: new items get the project's default (working days); open items without one can be given it in one go.
-function dueDialog() {
+export function dueDialog() {
   const p = S.project, open = S.defects.filter(d => ['Open', 'In progress', 'Disputed'].includes(d.status)), none = open.filter(d => !d.targetDate);
   modal(`<h2>📅 Due dates</h2><p>New items are due a set number of working days after they are raised (weekends are skipped; public holidays are not). Items past their due date show as Overdue, in the list and in the contractor's daily email.</p>
   <label class="f">Working days to complete an item<input type="number" id="ddN" min="1" max="60" value="${esc(p.dueDays || 7)}"></label>
@@ -498,7 +508,7 @@ function dueDialog() {
       closeModal(); render(); toast(L.length ? `${L.length} items now due ${nzDate(due)}` : 'Saved', 5000); } catch (e) { $('ddGo').disabled = false; toast('Stopped after ' + k + ': ' + e.message, 7000); } };
 }
 // The server-stamped change log for one item (admins): when, who, what. Entries cannot be edited or removed.
-async function serverLog(id) {
+export async function serverLog(id) {
   const b = busy('Reading the server log…'); let L = [];
   try { L = await S.store.listLog(S.project.id, id); } catch (e) { b.done(); return toast('Could not read the log: ' + e.message, 6000); } b.done();
   modal(`<h2>Server log: ${esc(id)}</h2><p class="note">Every change saved since the log was switched on (v2.96), stamped by the server with its own time and the signed-in person. Nobody can edit or delete an entry. Earlier changes are in the History.</p>
@@ -506,7 +516,7 @@ async function serverLog(id) {
   <div class="act"><button id="slX">Close</button></div>`, true);
   $('slX').onclick = closeModal;
 }
-function histHtml(h) {
+export function histHtml(h) {
   const txt = String(h.txt || ''); let from = h.st && h.st[0], to = h.st && h.st[1];
   if (!to) { const m = txt.match(/status ([^→;.]+?) → ([^;.]+)/i); if (m) { from = m[1].trim(); to = m[2].trim(); } }
   if (!to) { const w = WF_TO.find(x => x[0].test(txt)); if (w && w[1]) to = w[1]; }
@@ -534,6 +544,7 @@ function planFilterBar(onPlan, ids) {
   bar.style.display = ''; $('pfClr').onclick = () => $('clr').click();
 }
 function renderPins() {
+  if (HOOK.pins) return HOOK.pins(PV);
   if (!PV || !S.project) return; const ids = new Set(filtered().map(d => d.id));
   const onPlan = S.defects.filter(d => (d.plan === S.curPlan && d.x != null) || (d.plan2 === S.curPlan && d.x2 != null)); planFilterBar(onPlan, ids);
   PV.setPins(onPlan.filter(d => ids.has(d.id)).map(d => ({ id: d.id, x: d.plan === S.curPlan ? d.x : d.x2, y: d.plan === S.curPlan ? d.y : d.y2, colour: SCOL[d.status] || '#999', label: pinLabel(d), sel: S.sel === d.id, title: d.id + ' ' + (d.title || '') })));
@@ -541,8 +552,8 @@ function renderPins() {
 
 /* ================================================================ plans */
 let placing = null;
-const lvlRank = l => { const t = String(l).toLowerCase(); if (/base|b\d/.test(t)) return -1; if (/ground|^g$|^gf/.test(t)) return 0; const m = t.match(/\d+/); return m ? +m[0] : /first/.test(t) ? 1 : /second/.test(t) ? 2 : /roof/.test(t) ? 99 : 50; };
-const lvlShort = l => { const t = String(l).toLowerCase(); if (/ground|^g$|^gf/.test(t)) return 'G'; if (/base/.test(t)) return 'B'; if (/roof/.test(t)) return 'Roof'; const m = t.match(/\d+/); return m ? m[0] : /first/.test(t) ? '1' : /second/.test(t) ? '2' : String(l); };
+export const lvlRank = l => { const t = String(l).toLowerCase(); if (/base|b\d/.test(t)) return -1; if (/ground|^g$|^gf/.test(t)) return 0; const m = t.match(/\d+/); return m ? +m[0] : /first/.test(t) ? 1 : /second/.test(t) ? 2 : /roof/.test(t) ? 99 : 50; };
+export const lvlShort = l => { const t = String(l).toLowerCase(); if (/ground|^g$|^gf/.test(t)) return 'G'; if (/base/.test(t)) return 'B'; if (/roof/.test(t)) return 'Roof'; const m = t.match(/\d+/); return m ? m[0] : /first/.test(t) ? '1' : /second/.test(t) ? '2' : String(l); };
 function markTabs() {
   const pt = $('plantabs'), p = S.plans.find(x => x.id === S.curPlan); if (!pt) return;
   pt.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === S.curPlan));
@@ -609,13 +620,13 @@ export async function showPlan(id, focus) {
   renderPins(); if (isMobile() && focus) setTab('plan');
   if (focus && focus.x != null) requestAnimationFrame(() => PV.focus(focus.x, focus.y));
 }
-function startPlacing(pl) {
+export function startPlacing(pl) {
   placing = pl;
   if (pl.mode === 'queue') { PV.setMode('place', pl.html + '<button id="bnSkip">Skip</button><button id="bnStop">Stop</button>'); $('bnSkip').onclick = () => { stopPlacing(); pl.resolve('skip'); }; $('bnStop').onclick = () => { stopPlacing(); pl.resolve('stop'); }; return; } PV.setMode('place', (pl.mode === 'pick' ? esc(pl.banner || 'Tap the point') : pl.mode === 'new' ? 'Tap the plan where the defect is' : 'Tap the plan to set the location of ' + esc(pl.draft.id)) + '<button id="bnC">Cancel</button>');
   $('bnC').onclick = () => { const p = placing; stopPlacing(); if (p && p.mode === 'pick') p.resolve(null); else if (p && p.draft) openEditor(p.draft, p.isNew, true); };
   if ($('bPin')) { $('bPin').classList.add('on'); $('bPin').textContent = '✕ Cancel pin'; }
 }
-function stopPlacing() { placing = null; PV.setMode('view'); if ($('bPin')) { $('bPin').classList.remove('on'); $('bPin').textContent = '📍 Add pin'; } }
+export function stopPlacing() { placing = null; PV.setMode('view'); if ($('bPin')) { $('bPin').classList.remove('on'); $('bPin').textContent = '📍 Add pin'; } }
 // Views of a plan: the floor plan itself plus any attached sheets (ceiling, walls, cladding). rcpImg is the older single-view field.
 export function planViews(p) {
   if (!p) return [{ key: 'floor', name: 'Floor', surface: 'Floor', img: '' }];
@@ -673,7 +684,7 @@ export async function remapElevationPins(epId) {
   return n;
 }
 // A pin dragged to a new spot on the plan it sits on: location fields that the pin filled in follow it; hand-typed ones stay.
-async function movePin(id, x, y) {
+export async function movePin(id, x, y) {
   const d = S.defects.find(q => q.id === id); if (!d) return; const planId = d.plan === S.curPlan ? d.plan : (d.plan2 === S.curPlan ? d.plan2 : null); if (!planId) return;
   const w = JSON.parse(JSON.stringify(d)), auto = d.autoLoc || {};
   if (planId === d.plan) { applyZone(w, x, y, planId); }
@@ -683,7 +694,7 @@ async function movePin(id, x, y) {
   if (w.item && (!d.item || d.item === auto.item)) patch.item = w.item;
   try { await S.store.updateDefect(S.project.id, id, patch); Object.assign(d, patch); render(); toast(`${id} moved${patch.unit ? ' · Unit ' + patch.unit : ''}${patch.room ? ' · ' + patch.room : ''}`, 2500); } catch (e) { toast('Could not move the pin: ' + friendly(e)); }
 }
-function applyZone(d, x, y, planId) {
+export function applyZone(d, x, y, planId) {
   const p = S.plans.find(q => q.id === planId); d.plan = planId; d.x = x; d.y = y;
   if (p.kind === 'elevation') {
     const m = elevToFloor(p, x, y); d.surface = d.surface && d.surface !== 'Floor' ? d.surface : 'Exterior cladding';
@@ -756,7 +767,7 @@ async function pqPhotos(d) {
 export function pickPoint(planId, banner) { return new Promise(resolve => { setTab('plan'); showPlan(planId).then(() => startPlacing({ mode: 'pick', resolve, banner })); }); }
 export function setTab(t) { if (t === 'plan' && isMobile() && !Nav.isOpen('plantab')) Nav.open('plantab', () => setTab('list')); if (t === 'list') Nav.closed('plantab'); $('main').className = 'tab-' + t; document.querySelectorAll('#mtabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); if (t === 'plan') requestAnimationFrame(() => { if (!PV.pv.user) PV.fit(); }); }
 // find a room boundary from a unit + room name (used after dictation, so the pin can be dropped automatically)
-function findZone(unit, room, item, where) {
+export function findZone(unit, room, item, where) {
   const r = String(room || '').toLowerCase().replace(/\s+\d+$/, ''), it = String(item || '').toLowerCase(), W = where || {};
   const plans = S.plans.filter(p => p.kind !== 'elevation' && (!W.block || String(p.block || '').toUpperCase() === String(W.block).toUpperCase()) && (!W.level || String(p.level || '').toLowerCase().startsWith(String(W.level).toLowerCase())));
   if (it && unit) for (const p of plans) for (const z of (p.zones || [])) { if (z.kind !== 'item' || !z.poly || !String(z.name || '').toLowerCase().startsWith(it)) continue; const c = centroid(z.poly), hit = locate(p.zones.filter(q => q.kind !== 'item'), c[0], c[1]) || {}; if (String(hit.unit) === String(unit) || String(z.unit) === String(unit)) return { plan: p, zone: z, x: c[0], y: c[1] }; }
@@ -771,21 +782,22 @@ function findZone(unit, room, item, where) {
 }
 const centroid = poly => { let x = 0, y = 0; poly.forEach(p => { x += p[0]; y += p[1]; }); return [x / poly.length, y / poly.length]; };
 const uniq = a => [...new Set(a.filter(Boolean).map(String))];
-function blockList() { return uniq([...(S.project.blocks || []), ...S.plans.map(p => p.block), ...S.plans.flatMap(p => (p.zones || []).map(z => z.block)), ...S.defects.map(d => d.block)]).sort(natural); }
-function levelList() { return uniq([...(S.project.levels || []), ...S.plans.map(p => p.level), ...S.plans.flatMap(p => (p.zones || []).map(z => z.level)), ...S.defects.map(d => d.level)]).sort(natural); }
+export function blockList() { return uniq([...(S.project.blocks || []), ...S.plans.map(p => p.block), ...S.plans.flatMap(p => (p.zones || []).map(z => z.block)), ...S.defects.map(d => d.block)]).sort(natural); }
+export function levelList() { return uniq([...(S.project.levels || []), ...S.plans.map(p => p.level), ...S.plans.flatMap(p => (p.zones || []).map(z => z.level)), ...S.defects.map(d => d.level)]).sort(natural); }
 // People on the project: members plus the responsible-party list, for "on behalf of".
-function peopleList() { const info = S.project.memberInfo || {}; return uniq([...Object.values(info).map(i => i.name || i.email), ...(S.project.responsible || [])]).sort(natural); }
-function unitInfo(u) { for (const p of S.plans) for (const z of (p.zones || [])) if (z.kind === 'unit' && String(z.unit) === String(u)) return { block: z.block || p.block, level: z.level || p.level }; return null; }
+export function peopleList() { const info = S.project.memberInfo || {}; return uniq([...Object.values(info).map(i => i.name || i.email), ...(S.project.responsible || [])]).sort(natural); }
+export function unitInfo(u) { for (const p of S.plans) for (const z of (p.zones || [])) if (z.kind === 'unit' && String(z.unit) === String(u)) return { block: z.block || p.block, level: z.level || p.level }; return null; }
 
 /* ================================================================ editor */
 let ED = null;
-const FIELDS = ['subcontractor', 'source', 'dateRaised', 'block', 'level', 'unit', 'room', 'surface', 'item', 'element', 'title', 'desc', 'type', 'severity', 'trade', 'responsible', 'action', 'targetDate', 'status'];
-async function newDefect() {
+export const FIELDS = ['subcontractor', 'source', 'dateRaised', 'block', 'level', 'unit', 'room', 'surface', 'item', 'element', 'title', 'desc', 'type', 'severity', 'trade', 'responsible', 'action', 'targetDate', 'status'];
+export async function newDefect() {
   const p = S.project;
   const lastSrc = (S.local.srcBy || {})[p.id] || S.local.source;
   return { id: '', isNew: true, source: lastSrc && p.sources.includes(lastSrc) ? lastSrc : p.sources[0], dateRaised: todayISO(), raisedBy: S.user.name, block: '', level: '', unit: '', room: '', element: '', title: '', desc: '', type: p.types[0], severity: sevDefault(p), trade: p.trades[0], responsible: p.responsible[0], action: '', targetDate: addWorkDays(todayISO(), p.dueDays || 7), status: 'Open', plan: '', x: null, y: null, photos: [], history: [], transcript: '' };
 }
 export function openEditor(d, isNew, isDraft) {
+  if (HOOK.item && !isNew && !isDraft && !HOOK.classic) return HOOK.item(d);
   const w = isDraft ? d : JSON.parse(JSON.stringify(d)); const p = S.project;
   ED = { d: w, isNew: !!isNew, orig: isNew ? null : S.defects.find(x => x.id === d.id), removed: ED && ED.d === d ? ED.removed : [] };
   const ro = !can.raise(), con = limited(w, isNew);   // a contractor's, client's or inspector's own items are theirs to edit
@@ -1023,12 +1035,12 @@ function readyDialog(go, close) {
 }
 // A contractor can raise items and edit the ones they raised. On items raised by someone else they respond, add photos and move the status only.
 // contractors, clients and inspectors make a limited set of changes to items other people raised
-const limited = (d, isNew) => partRole() && !isNew && !(d && d.createdBy && d.createdBy === S.user.email);
+export const limited = (d, isNew) => partRole() && !isNew && !(d && d.createdBy && d.createdBy === S.user.email);
 function collect() { const b = $('edBody'); FIELDS.forEach(f => { const el = b.querySelector(`[name=${f}]`); if (el) ED.d[f] = el.value; }); if ($('dt')) ED.d.transcript = $('dt').value; return ED.d; }
 // Close, Cancel and Escape ask before throwing away unsaved changes. A click outside the editor does nothing.
 async function tryCloseEditor() { if (ED && ED.snap0 && ED.snap0 !== edSnap() && !(await askDiscard('Your changes to this item have not been saved.'))) return; closeEditor(); }
 // Background save chips, bottom left: one per item being saved. Green tick when done, red if it failed (tap to dismiss).
-function bgSave(label) {
+export function bgSave(label) {
   let box = document.getElementById('bgSaves'); if (!box) { box = document.createElement('div'); box.id = 'bgSaves'; document.body.appendChild(box); }
   const c = document.createElement('div'); c.className = 'bgs'; c.textContent = '⏳ Saving ' + label + (navigator.onLine ? '…' : ' on this phone…'); box.appendChild(c);
   return { done: id => { c.className = 'bgs ok'; c.textContent = '✓ ' + (id || label) + (navigator.onLine ? ' saved' : ' saved on this phone, will sync'); setTimeout(() => c.remove(), 3500); },
@@ -1036,7 +1048,7 @@ function bgSave(label) {
 }
 function closeEditor(keep) { stopDictation(); $('sheet').classList.remove('show'); if (!keep) ED = null; Nav.closed('editor'); }
 // Next reference number from what this device knows (used when the server cannot be reached in time).
-function localNextRef() { const pre = (S.project.idPrefix || 'D') + '-'; let m = S.project.seq || 0; S.defects.forEach(d => { if (d.id.startsWith(pre)) { const n = parseInt(d.id.slice(pre.length), 10); if (n > m) m = n; } }); return m + 1; }
+export function localNextRef() { const pre = (S.project.idPrefix || 'D') + '-'; let m = S.project.seq || 0; S.defects.forEach(d => { if (d.id.startsWith(pre)) { const n = parseInt(d.id.slice(pre.length), 10); if (n > m) m = n; } }); return m + 1; }
 // The project's subcontractor list (from the contractor's register, plus any added since) and any names already used on items.
 export const subList = () => [...new Set([...(S.project.subcontractors || []), ...S.defects.map(x => x.subcontractor).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
 export async function addSubs(names) { const cur = S.project.subcontractors || [], low = new Set(cur.map(x => x.toLowerCase())), add = [...new Set(names.flatMap(n => String(n || '').split('/')).map(n => n.trim()).filter(n => n && !/^contractor$/i.test(n)))].filter(n => !low.has(n.toLowerCase())); if (!add.length) return 0; const list = [...cur, ...add].sort((a, b) => a.localeCompare(b)); await S.store.updateProject(S.project.id, { subcontractors: list }); S.project.subcontractors = list; return add.length; }
@@ -1092,7 +1104,7 @@ async function saveEditor() {
     if (E.isNew) setTimeout(() => Mail.offerEmail(d.id, mailCtx(d)), 400);   // a quiet offer to email it; ignored, it goes away
   } catch (e) { console.error(e); b.fail(friendly(e)); }
 }
-async function deleteDefect() {
+export async function deleteDefect() {
   if (!ED || ED.isNew) return; if (!(await confirmBox(`Delete ${ED.d.id}? This cannot be undone.`, 'Delete'))) return;
   try { const id = ED.d.id; await S.store.deleteDefect(S.project.id, id); (ED.d.photos || []).forEach(p => p.path && S.store.deleteFile(p.path)); closeEditor();
     // if it was the latest number, hand the number back so the next defect takes it (builders see no gap)
@@ -1100,7 +1112,7 @@ async function deleteDefect() {
     if (!isNaN(n)) { let hi = 0; S.defects.forEach(d => { if (d.id !== id && d.id.startsWith(pre)) { const k = parseInt(d.id.slice(pre.length), 10); if (!isNaN(k) && k > hi) hi = k; } }); if (n > hi) { if (S.store.releaseRef) await S.store.releaseRef(S.project.id, n, hi); S.project.seq = Math.min(S.project.seq || 0, hi); msg = `Deleted. The next defect will be ${pre}${String(hi + 1).padStart(3, '0')}.`; } }
     toast(msg, 4000); } catch (e) { toast('Could not delete: ' + friendly(e)); }
 }
-const edSnap = () => JSON.stringify([FIELDS.map(f => { const el = $('edBody').querySelector(`[name=${f}]`); return el ? el.value : ''; }), (ED.d.photos || []).map(p => p.id || p.path), ED.d.plan, ED.d.x, ED.d.y]);
+export const edSnap = () => JSON.stringify([FIELDS.map(f => { const el = $('edBody').querySelector(`[name=${f}]`); return el ? el.value : ''; }), (ED.d.photos || []).map(p => p.id || p.path), ED.d.plan, ED.d.x, ED.d.y]);
 // Same as tapping the item in the list: plan moves to its pin, list highlights and scrolls to it, editor opens
 function goItem(d) { S.sel = d.id; if (d.plan && !isMobile()) showPlan(d.plan, d); render(); openEditor(d); requestAnimationFrame(() => { const c = $('list').querySelector(`.card[data-id="${CSS.escape(d.id)}"]`); if (c) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }); }
 const autoNext = () => { try { return localStorage.getItem('autoNext') !== '0'; } catch (e) { return true; } };
@@ -1123,9 +1135,9 @@ function swipeWire(el) {
 }
 
 /* ---- Gemini ---- */
-const AIMAP = { title: 'title', description: 'desc', action: 'action', unit: 'unit', room: 'room', surface: 'surface', item: 'item', block: 'block', level: 'level', element: 'element', type: 'type', severity: 'severity', trade: 'trade', responsible: 'responsible', status: 'status', targetDate: 'targetDate' };
+export const AIMAP = { title: 'title', description: 'desc', action: 'action', unit: 'unit', room: 'room', surface: 'surface', item: 'item', block: 'block', level: 'level', element: 'element', type: 'type', severity: 'severity', trade: 'trade', responsible: 'responsible', status: 'status', targetDate: 'targetDate' };
 // Ask Gemini to turn a spoken note into defect records. If a description comes back as the speaker's own words, ask once more for a proper rewrite.
-async function aiDefects(text, cur, photo) {
+export async function aiDefects(text, cur, photo) {
   const ask = async strict => { const raw = await aiCall(aiPrompt(text, cur, strict), photo); let o; try { o = JSON.parse(String(raw).replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch (e) { throw new Error('The AI sent back something I could not read. Try again.'); } return { o, list: Array.isArray(o) ? o : (o.defects || [o]) }; };
   let r = await ask(false);
   if (r.list.some(x => tooVerbatim(text, x.description))) { try { const r2 = await ask(true); if (r2.list.length) r = r2; } catch (e) { console.warn('rewrite', e); } }
@@ -1194,7 +1206,7 @@ function applyAI(x) {
   drawLoc();
 }
 async function addExtra(extra) { const made = await createFromAI(extra, collect(), 'Raised from the same dictation as the item being edited.'); $('aiNote').innerHTML = 'Added ' + made.join(', ') + '.'; }
-async function createFromAI(extra, base, why, review) {
+export async function createFromAI(extra, base, why, review) {
   const t = new Date().toISOString(), made = [];
   for (const x of extra) {
     const d = await newDefect(); Object.entries(AIMAP).forEach(([k, f]) => { if (x[k]) d[f] = String(x[k]).replace(/—/g, ', '); });
@@ -1208,8 +1220,8 @@ async function createFromAI(extra, base, why, review) {
 }
 
 // One item as its own PDF (team layout: photos, plan with the pin, latest comment), then Share or Save. Uses the saved copy, so unsaved edits are not in it.
-async function sendItem() {
-  if (!ED || ED.isNew) return; const d = S.defects.find(x => x.id === ED.d.id); if (!d) return toast('Save the item first');
+export async function sendItem(one) {
+  const d = one && one.id ? one : ED && !ED.isNew ? S.defects.find(x => x.id === ED.d.id) : null; if (!d) return ED && !ED.isNew ? toast('Save the item first') : undefined;
   const nPh = (d.photos || []).filter(x => x.url).length + (d.history || []).reduce((n, h) => n + (h.photos || []).filter(x => x.url).length, 0), nPl = [d.plan && d.x != null, d.plan2 && d.x2 != null].filter(Boolean).length, nF = (d.files || []).length, nH = (d.history || []).length;
   let K = { sumPh: true, sumPl: true, photos: false, history: false, plans: false, docs: false }; try { Object.assign(K, JSON.parse(localStorage.getItem('sendPack') || '{}')); } catch (e) {}
   const row = (k, ic, t, sub, n) => `<label class="tg ${n === 0 ? 'off' : ''}"><span class="ic">${ic}</span><span class="nm">${t}<br><small class="muted">${sub}</small></span><input type="checkbox" id="sp_${k}" ${K[k] && n !== 0 ? 'checked' : ''} ${n === 0 ? 'disabled' : ''}><span class="sl"></span></label>`;
@@ -1233,18 +1245,18 @@ async function sendItem() {
   };
 }
 // The single-item PDF, used by Send and by Email. K: what goes in (see sendItem); Email uses the choices last made in Send.
-function itemPdf(d, K, onStep) {
+export function itemPdf(d, K, onStep) {
   const where = [d.unit ? 'Unit ' + d.unit : '', d.room].filter(Boolean).join(', ');
   return buildPdf([d], { single: true, team: true, comments: true, photos: true, plans: false, sig: false, noPh: !K.sumPh, noSnip: !K.sumPl, pack: { ...K, files: K.files || [] }, title: 'Defect ' + d.id, sub: where || 'Single item', intro: 'This sheet covers one item. Please complete it and let us know when it is ready for inspection.', link: itemLink(d), linkText: `Open ${d.id} in ${APP.name}` }, { project: S.project, plans: S.plans, getBytes, logoResero: 'img/resero-navy.png', me: S.user.name }, onStep || (() => {}));
 }
 const itemPdfName = (d, full) => `${safeName(S.project.name)} - ${safeName(d.id)}${d.unit ? ' - Unit ' + safeName(String(d.unit)) : ''}${full ? ' - full record' : ''} - ${stamp()}.pdf`;
 // What Email needs to build its PDF, with the Send choices last made on this device (photos and the plan cut-out by default)
-function mailCtx(d) {
+export function mailCtx(d) {
   let K = { sumPh: true, sumPl: true, photos: false, history: false, plans: false, docs: false }; try { Object.assign(K, JSON.parse(localStorage.getItem('sendPack') || '{}')); } catch (e) {}
   if (K.docs) K.files = (d.files || []).map((_, i) => i);
   return { link: itemLink(d), pdfName: itemPdfName(d, K.photos || K.history || K.plans || K.docs), makePdf: () => itemPdf(S.defects.find(x => x.id === d.id) || d, K) };
 }
-function emailItem() { if (!ED || ED.isNew) return; const d = S.defects.find(x => x.id === ED.d.id); if (!d) return toast('Save the item first'); Mail.emailItem(d, { ...mailCtx(d), isNew: false }); }
+export function emailItem(one) { const d = one && one.id ? one : ED && !ED.isNew ? S.defects.find(x => x.id === ED.d.id) : null; if (!d) return ED && !ED.isNew ? toast('Save the item first') : undefined; Mail.emailItem(d, { ...mailCtx(d), isNew: false }); }
 // the item's link, to paste into the email with the PDF (the PDF also carries it)
 function linkBox(d) {
   const u = itemLink(d), html = `<a href="${esc(u)}">${esc(d.id)}: ${esc(d.title || 'open in ' + APP.name)}</a>`;
@@ -1263,7 +1275,7 @@ export function getBytes(u) { return (async () => { const src = u.startsWith('da
 // A stored file whose download link has gone stale (its access token changed): ask storage for a fresh link and save it on the document
 async function relink(u) { try { const d = ((S.fm || {}).docs || []).find(x => x.url === u) || ((S.fm || {}).rdocs || []).find(x => x.url === u); if (!d || !d.path || !S.store.freshUrl) return '';
   const nu = await S.store.freshUrl(d.path); if (!nu || nu === u) return ''; d.url = nu; if (can.edit()) S.store.patchItem(S.project.id, d.restrictedAt ? 'rdocs' : 'docs', d.id, { url: nu }).catch(() => {}); return nu; } catch (e) { return ''; } }
-function openExport() {
+export function openExport() {
   const L = filtered(), p = S.project;
   modal(`<h2>Export</h2>
   <label class="f">Which defects<select id="xScope"><option value="f">Current filtered list (${L.length})</option><option value="o">Everything not closed (${S.defects.filter(d => d.status !== 'Closed').length})</option><option value="a">All defects (${S.defects.length})</option></select></label>
@@ -1337,7 +1349,7 @@ function openExport() {
 }
 
 /* ================================================================ menu */
-function openMenu(page) {
+export function openMenu(page) {
   const a = can.admin(), site = can.raise() && !can.client(), on = (id, fn) => { if ($(id)) $(id).onclick = () => { closeModal(); fn(); }; };
   // project set-up lives on its own page so the everyday menu stays short
   if (page === 'setup') {
@@ -1357,6 +1369,7 @@ function openMenu(page) {
   }
   modal(`<h2>${esc(S.project.name)}</h2><p class="note">You are ${esc(ROLES[S.role] || '')}${S.sup ? ' and a system administrator' : ''} on this project.</p>
   <div class="btnlist">
+    ${S.sup ? '<button id="mNext" class="go">✨ Open the new version<small>The same records in simpler screens. This one stays here, and you can switch back at any time</small></button>' : ''}
     <button id="mFind">🔍 Search everything<small>Tools, defects, units, products. Spelling does not need to be exact</small></button>
     ${Clock.available() ? '<button id="mClock">⏱ Time clock<small>Your own hours by project, variations kept apart, weekly file for Harvest. Only you can see it</small></button>' : ''}
     ${can.client() && mayUse('dash') ? '<button id="mDueV">📅 What\'s due<small>Maintenance, compliance, warranties, the defects period, and anything overdue</small></button>' : ''}
@@ -1378,14 +1391,14 @@ function openMenu(page) {
     <button id="mOut">⎋ Sign out<small>${esc(S.user.email)}</small></button>
   </div><p class="note" style="margin-top:12px">${esc(APP.name)} v${APP.version}${isDemo() ? ' · DEMO MODE (data stays in this browser)' : ''}</p><div class="act"><button id="mX">Close</button></div>`);
   on('mTry', Try.start); on('mFb', () => Try.feedback(false));
-  on('mFind', () => Search.open()); on('mClock', () => Clock.openSheet()); on('mDueV', () => FM.setModule('dash')); if ($('mSetup')) $('mSetup').onclick = () => openMenu('setup');
+  on('mNext', () => { try { localStorage.setItem('rs-app', 'next'); } catch (e) {} location.href = 'next.html' + (isDemo() ? '?demo' : ''); }); on('mFind', () => Search.open()); on('mClock', () => Clock.openSheet()); on('mDueV', () => FM.setModule('dash')); if ($('mSetup')) $('mSetup').onclick = () => openMenu('setup');
   on('mPinQ', pinQueue); on('mTick', Tick.start); on('mSync', Sync.start);
   on('mImp', Admin.importDialog); on('mAI', () => Admin.aiSettings()); on('mCheck', siteCheck); on('mInst', () => installDialog(false)); on('mReload', reloadApp); on('mKeep', () => keepPlansOnPhone(true));
   on('mViewAs', () => { modal(`<h2>Test mode</h2><p>Try the app as another role on a <b>throwaway copy</b> of this project. Press every button you like: nothing is saved to the cloud, and leaving test mode throws the copy away.</p><div class="btnlist">${['admin', 'editor', 'inspector', 'contractor', 'client', 'viewer'].map(r => `<button data-va="${r}" class="${S.viewAs === r ? 'go' : ''}">${esc(ROLES[r] || r)}<small>${esc(ROLE_HELP[r] || '')}</small></button>`).join('')}${S.testMode ? '<button data-va="">Leave test mode</button>' : ''}</div><div class="act"><button id="vaX">Close</button></div>`); $('vaX').onclick = closeModal; $('mbox').querySelectorAll('[data-va]').forEach(b => b.onclick = () => { closeModal(); b.dataset.va ? enterTestMode(b.dataset.va) : leaveTestMode(); }); }); on('mHelp', helpDialog); on('mProj', showProjects); on('mOut', () => S.store.signOut()); $('mX').onclick = closeModal;
 }
 
 // Every tool in the app, for Search: what it is called, the words people might type for it, where it lives, and how to open it.
-function toolList() {
+export function toolList() {
   if (!S.project) return [];
   const a = can.admin(), e = can.edit(), w = can.write(), M = '☰ Menu', T = [];
   const t = (ok, icon, title, kw, where, run, sub) => { if (ok) T.push({ icon, title, kw, where, run, sub }); };
@@ -1426,11 +1439,11 @@ function toolList() {
   t(true, '⎋', 'Sign out', 'log out logout sign off account', [M, '⎋ Sign out'], () => S.store.signOut());
   return T;
 }
-function filterBy(o) { FM.setModule('defects'); Object.assign(S.F, { q: '', block: '', level: '', unit: '', sev: '', trade: '', resp: '', sub: '', review: false, toReview: false, overdue: false, back: false, fresh: false, mine: false }, o); $('q').value = S.F.q || ''; filtersDirty = true; setTab('list'); render(); }
+export function filterBy(o) { FM.setModule('defects'); Object.assign(S.F, { q: '', block: '', level: '', unit: '', sev: '', trade: '', resp: '', sub: '', review: false, toReview: false, overdue: false, back: false, fresh: false, mine: false }, o); $('q').value = S.F.q || ''; filtersDirty = true; setTab('list'); render(); }
 
 /* ================================================================ wiring */
 function wire() {
-  PV = new PlanView($('vp'), { onPlace, onPinTap: id => { const d = S.defects.find(x => x.id === id); if (d) { S.sel = id; render(); openEditor(d); } }, canDragPins: () => can.write() && !can.contractor() && !ED, pinDragLabel: (id, x, y) => { const fp = S.plans.find(q => q.id === S.curPlan); if (!fp) return ''; const hit = locate(fp.zones, x, y) || {}; return [id, hit.unit ? 'Unit ' + hit.unit : '', hit.room || '', !hit.unit && !hit.room ? [fp.block ? 'Block ' + fp.block : '', fp.level || ''].filter(Boolean).join(' ') || fp.name || '' : ''].filter(Boolean).join(' · '); }, onPinMoved: movePin });
+  PV = new PlanView($('vp'), { onPlace, onPinTap: id => { if (HOOK.pinTap) return HOOK.pinTap(id); const d = S.defects.find(x => x.id === id); if (d) { S.sel = id; render(); openEditor(d); } }, canDragPins: () => can.write() && !can.contractor() && !ED, pinDragLabel: (id, x, y) => { const fp = S.plans.find(q => q.id === S.curPlan); if (!fp) return ''; const hit = locate(fp.zones, x, y) || {}; return [id, hit.unit ? 'Unit ' + hit.unit : '', hit.room || '', !hit.unit && !hit.room ? [fp.block ? 'Block ' + fp.block : '', fp.level || ''].filter(Boolean).join(' ') || fp.name || '' : ''].filter(Boolean).join(' · '); }, onPinMoved: movePin });
   Admin.init({ PV, render, reloadProject, showProjects, openProject, getBytes, showPlan, setTab, filtered, planViews, VIEW_TYPES, pickPoint, stopPlacing, remapElevationPins, pinPatch, pinQueue, unpinned, elevSpot, Sync });
   FM.init({ render, getBytes, filterBy }); const placeIt = (d, opt) => Placer.place(d, { pinPatch, elevSpot }, { rules: S.project.placeRules, ...(opt || {}) }); Tick.init({ render, reloadProject, pinPatch, placeIt }); Sync.init({ render, reloadProject, pinPatch, addSubs, placeIt });
   [['q', 'q', 'input'], ['fBlock', 'block', 'change'], ['fLevel', 'level', 'change'], ['fUnit', 'unit', 'change'], ['fSev', 'sev', 'change'], ['fTrade', 'trade', 'change'], ['fResp', 'resp', 'change'], ['fSub', 'sub', 'change'], ['fBy', 'by', 'change'], ['sort', 'sort', 'change']].forEach(([id, k]) => { if (id[0] === 'f') multiPick($(id), k); });
@@ -1486,7 +1499,7 @@ function workflowBar(w, con) {
   if (w.status === 'Ready for review' && !reviewer) return '<p class="note">Marked ready for inspection; waiting for ' + esc(w.createdBy || 'the project team') + ' to review.</p>' + wrap([]);
   return wrap(b);
 }
-function typicalPicker() {
+export function typicalPicker() {
   const list = typicalList(S.project); const cur = collect(); const room = (cur.room || '').toLowerCase();
   const draw = q => { q = (q || '').toLowerCase(); const L = list.filter(x => !q || (x.t + ' ' + x.d + ' ' + x.tr + ' ' + (x.el || '')).toLowerCase().includes(q)); const rank = x => (room && x.r && room.includes(x.r.toLowerCase())) ? 0 : 1; L.sort((a, b) => rank(a) - rank(b) || a.tr.localeCompare(b.tr));
     const tag = x => x.used ? `used ${x.used}× on this project` : x.src === 'library' ? 'Resero library' : x.src === 'project' ? 'this project' : '';
@@ -1499,7 +1512,7 @@ function typicalPicker() {
 }
 let addFilesRef = null;
 export async function addFiles(fs) { if (addFilesRef) return addFilesRef(fs); }
-function newDefectChooser() {
+export function newDefectChooser() {
   modal(`<h2>New defect</h2><div class="btnlist">
     ${S.plans.length ? '<button id="ndPin">📍 Pin on the plan<small>Start here: tap where it is, then photo, then say what is wrong</small></button>' : ''}
     <button id="ndCam">📷 Take a photo first<small>Opens the camera, then the form</small></button>

@@ -71,7 +71,7 @@ export const INFO_TYPES = ['RFI', 'CAN (consultant advice note)', 'Shop drawing 
 export const infoOpen = i => !/^closed/i.test(i.status || '');
 // RFIs, shop drawing reviews and deliverables are owed to the contractor and carry a date. Advice notes are information already issued.
 export const isOwed = i => /^RFI|^Shop|^Design/.test(i.type || 'RFI');
-const owedOpen = i => infoOpen(i) && isOwed(i);
+export const owedOpen = i => infoOpen(i) && isOwed(i);
 // The date that matters is the contractor's need date; where that has not been set, the response due date stands in for it.
 export const needOf = i => i.needBy || i.due || '';
 export function infoState(i, today = todayISO()) {
@@ -89,7 +89,7 @@ export function scorecard(list = of('info')) {
 /* ---------------------------------------------------------------- decisions and actions */
 export const STAGES = ['Awaiting decision', 'Decided', 'Documented', 'Priced', 'Instructed', 'Confirmed on site'];
 export const decOpen = d => d.stage !== 'Confirmed on site' && d.stage !== 'Not proceeding';
-const stageAge = d => d.stageOn ? gap(d.stageOn, todayISO()) : null;
+export const stageAge = d => d.stageOn ? gap(d.stageOn, todayISO()) : null;
 export const ACT_ST = ['Open', 'In progress', 'Blocked', 'Done', 'Closed'];
 export const actOpen = a => a.status !== 'Done' && a.status !== 'Closed';
 export const overdue = x => !!(x.due && x.due < todayISO());
@@ -122,7 +122,7 @@ export const body = html => { $('cBody').innerHTML = html; };
 export const rowClick = (sel, fn) => document.querySelectorAll(sel).forEach(r => r.onclick = e => { if (e.target.closest('button,a,select,input')) return; fn(all().find(x => x.id === r.dataset.id)); });
 
 /* --- This week: everything with a date on it, most urgent first --- */
-function running() {
+export function running() {
   const R = [], today = todayISO();
   of('time').forEach(t => clocks(t).filter(c => c.cls === 'bad' || c.cls === 'warn' || c.due).forEach(c => R.push({ id: t.id, what: `${t.ref} ${t.title}`, txt: c.txt, due: c.due || '', cls: c.cls, who: c.mine ? 'You' : c.k === 'ic' ? 'Independent Certifier' : 'Contractor', tab: 'time' })));
   of('info').filter(infoOpen).forEach(i => { const s = infoState(i); if (s.left != null && s.left <= 3) R.push({ id: i.id, what: `${i.ref} ${i.subject}`, txt: `${s.txt}. Needed ${nzDate(needOf(i))}.`, due: needOf(i), cls: s.cls, who: i.person || i.owner || '', tab: 'info' }); });
@@ -182,7 +182,7 @@ function timeView() {
     : '<div class="empty2">No notices or claims recorded. Add each one the day it is raised or received: the dates entered here are your record if a claim follows.</div>'}`);
   $('cShow').onchange = e => { F.show = e.target.value; view(); }; $('cNew').onclick = () => editTime(null); rowClick('#cBody tr[data-id]', editTime);
 }
-function editTime(t) {
+export function editTime(t) {
   const isNew = !t, c = cfg(); t = t ? { ...t } : { id: uid(), kind: 'time', ref: '', type: TIME_TYPES[1], title: '', ground: 'Not stated', status: 'Notice only', toIC: false };
   const spec = [{ k: 'ref', l: 'Ref', ph: 'NOD #8 or EOT-01' }, { k: 'type', l: 'Type', t: 'sel', L: TIME_TYPES }, { k: 'title', l: 'Matter', full: true }, { k: 'ground', l: 'Ground relied on (10.3.1)', t: 'sel', L: GROUNDS }, { k: 'status', l: 'Status', t: 'sel', L: TIME_ST },
     { h: 'Dates' }, { k: 'aware', l: 'Contractor became aware', t: 'date' }, { k: 'awareNote', l: 'Evidence for that date (minute, email, RFI)' }, { k: 'received', l: 'Written notice received', t: 'date' }, { k: 'toIC', l: 'Notice also given to the Independent Certifier', t: 'chk' }, { k: 'daysClaimed', l: 'Working Days claimed', t: 'num' }, { k: 'detailsOn', l: 'Period claimed on', t: 'date' },
@@ -213,7 +213,7 @@ function infoView() {
   $('cNew').onclick = () => editInfo(null); rowClick('#cBody tr[data-id]', editInfo);
   $('cImp').onclick = () => $('cFile').click(); $('cFile').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) await importProcore(f); };
 }
-function editInfo(i) {
+export function editInfo(i) {
   const isNew = !i; i = i ? { ...i } : { id: uid(), kind: 'info', type: 'Design deliverable', status: 'Open', raised: todayISO() };
   const spec = [{ k: 'ref', l: 'Ref' }, { k: 'type', l: 'Type', t: 'sel', L: INFO_TYPES }, { k: 'subject', l: 'Subject', full: true }, { k: 'owner', l: 'Held by (company)' }, { k: 'person', l: 'Person' }, { k: 'raised', l: 'Raised', t: 'date' }, { k: 'due', l: 'Response due', t: 'date' }, { k: 'needBy', l: "Contractor's need date (programme)", t: 'date' }, { k: 'promised', l: 'Date promised', t: 'date' }, { k: 'status', l: 'Status', t: 'sel', L: ['Open', 'Draft', 'Closed'] }, { k: 'answered', l: 'Answered or closed on', t: 'date' }, { k: 'timeRefs', l: 'Cited in notice or claim (refs)', ph: 'NOD #7' }, { k: 'impact', l: 'Programme consequence if late', full: true }, { k: 'notes', l: 'Notes', t: 'ta', rows: 2 }];
   editor(isNew ? 'New information item' : `${i.ref} ${i.subject}`, spec, i, isNew, i.reviews ? `<p class="small"><b>Reviewers:</b> ${esc(i.reviews)}</p>${i.closeNote ? `<p class="small">${st(i.closeNote, 'info')}</p>` : ''}` : '', n => { if (!n.subject) { toast('Give it a subject'); return null; } if (!n.ref) n.ref = nextRef('info', 'INF'); if (n.status === 'Closed' && !n.answered) n.answered = todayISO(); return n; }, 'item');
@@ -285,7 +285,7 @@ function decView() {
   $('cShow').onchange = e => { F.show = e.target.value; view(); }; $('cNew').onclick = () => editDec(null); rowClick('#cBody tr[data-id]', editDec);
   document.querySelectorAll('[data-adv]').forEach(b => b.onclick = async () => { const d = all().find(x => x.id === b.dataset.adv), nx = STAGES[STAGES.indexOf(d.stage) + 1]; await save({ ...d, stage: nx, stageOn: todayISO(), log: [...(d.log || []), { d: todayISO(), to: nx, by: S.user.email }] }); toast(`${d.ref}: ${nx}`); });
 }
-function editDec(d) {
+export function editDec(d) {
   const isNew = !d; d = d ? { ...d } : { id: uid(), kind: 'decision', stage: 'Decided', madeOn: todayISO(), stageOn: todayISO(), due: plus(todayISO(), DUE_WD) }; const was = d.stage;
   const spec = [{ k: 'ref', l: 'Ref' }, { k: 'stage', l: 'Stage', t: 'sel', L: [...STAGES, 'Not proceeding'] }, { k: 'text', l: 'Decision', t: 'ta', rows: 2 }, { k: 'madeOn', l: 'Decided (or raised) on', t: 'date' }, { k: 'madeBy', l: 'Decided by', dl: X3.owners() }, { k: 'source', l: 'Where it was decided (meeting, email)' }, { k: 'link', l: 'Link to the record', t: 'url', ph: 'TicNote or document link' }, { k: 'owner', l: 'Next step with', dl: X3.owners() }, { k: 'due', l: 'Next step due', t: 'date' }, { k: 'docRef', l: 'References (VPR, CI, variation no.)' }, { k: 'value', l: 'Cost, if known' }, { k: 'notes', l: 'Notes', t: 'ta', rows: 2 }];
   const hist = ((d.log || []).length ? `<p class="muted small">${d.log.map(l => `${esc(nzDate(l.d))}: ${esc(l.to)}${l.via ? ' (' + esc(l.via) + ')' : ''}`).join(' · ')}</p>` : '') + (isNew ? '' : D3.decBlock(d));
@@ -312,7 +312,7 @@ function actView() {
   $('cXl').onclick = () => actExcel(L, `${S.project.name} - Actions ${todayISO()}`);
   $('cImp').onclick = () => $('cFile').click(); $('cFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPcg(f); };
 }
-function editAct(a, preset) {
+export function editAct(a, preset) {
   const isNew = !a, SL = seriesList(); a = a ? { ...a } : { id: uid(), kind: 'action', status: 'Open', raised: todayISO(), due: plus(todayISO(), DUE_WD), series: SL.slice(0, 1), ...(preset || {}) };
   const spec = [{ k: 'ref', l: 'Ref' }, { k: 'status', l: 'Status', t: 'sel', L: ACT_ST }, { k: 'text', l: 'Action', t: 'ta', rows: 2 }, { k: 'owner', l: 'Owner (a named person)', dl: X3.owners() }, { k: 'due', l: 'Due', t: 'date' }, { k: 'cat', l: 'Workstream' }, { k: 'raised', l: 'Raised', t: 'date' }, { k: 'notes', l: 'Notes', t: 'ta', rows: 2 }];
   const pick = `<p class="cser"><b>Reviewed at:</b> ${SL.map((s, i) => `<label><input type="checkbox" data-ser="${i}" ${(a.series || []).includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join(' ')}</p>${(a.updates || []).length ? `<div class="cbox">${a.updates.map(u => `<div class="small">${esc(nzDate(u.d))}${u.s ? ' (' + esc(u.s) + ')' : ''}: ${esc(u.status || '')}${u.note ? '. ' + esc(u.note) : ''}</div>`).join('')}</div>` : ''}`;
@@ -371,7 +371,7 @@ function mtgView() {
 export const forMeeting = m => of('action').filter(a => (a.series || []).includes(m.series) && (actOpen(a) || (a.updates || []).some(u => u.m === m.id)));
 // reconciliation: every action carried into a meeting must leave it with an update
 export function recon(m) { const L = forMeeting(m), missed = L.filter(a => !(a.updates || []).some(u => u.m === m.id)); return { total: L.length, missed }; }
-function runMeeting(m) {
+export function runMeeting(m) {
   m = { ...m }; const A = forMeeting(m).sort((a, b) => (a.owner || 'zz').localeCompare(b.owner || 'zz')), isClient = /client|pcg/i.test(m.series), isDesign = /design|contractor/i.test(m.series) || /pcg/i.test(m.series);
   const D = of('decision').filter(decOpen), dWait = D.filter(d => d.stage === 'Awaiting decision'), dMove = D.filter(d => d.stage !== 'Awaiting decision');
   const I = of('info').filter(i => infoOpen(i) && infoState(i).left != null && infoState(i).left <= 5).sort((a, b) => needOf(a).localeCompare(needOf(b))), T = of('time').filter(timeLive);

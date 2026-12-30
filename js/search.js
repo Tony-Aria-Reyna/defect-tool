@@ -50,7 +50,7 @@ function wordScore(tok, text, words) {
   }
   return 0;
 }
-const prep = s => { const t = norm(s); return { t, w: new Set(t.split(' ').filter(Boolean)) }; };
+export const prep = s => { const t = norm(s); return { t, w: new Set(t.split(' ').filter(Boolean)) }; };
 // Score of a whole query against an entry with a title part and a body part. Every word typed must be found somewhere.
 function score(toks, qn, e, loose) {
   let sum = 0, miss = 0;
@@ -92,17 +92,21 @@ function build() {
 }
 // Most important first: the element itself, its warranty, how to look after it, who to call, maintenance, then defects and the rest
 const GROUPS = [['element', 'Elements', 4], ['warranty', 'Warranties and guarantees', 6], ['manual', 'Care guides, O&M manuals and product data', 5], ['contact', 'Who to call', 4], ['task', 'Maintenance', 5], ['defect', 'Defects', 10], ['guidepage', 'Home User Guide', 3], ['doc', 'Other documents', 6], ['place', 'Units, plans and subcontractors', 5], ['tool', 'Tools and settings', 4]];
+// Everything that matches, best first. When nothing has every word, what has most of them.
+export function rank(q, E) {
+  const qn = norm(q), toks = qn.split(' ').filter(Boolean); if (!toks.length) return { R: [], loose: false };
+  let R = E.map(e => ({ e, s: score(toks, qn, e) })).filter(r => r.s > 0), loose = false;
+  if (!R.length && toks.length > 1) { R = E.map(e => ({ e, s: score(toks, qn, e, true) })).filter(r => r.s > 0); loose = true; }
+  R.sort((a, b) => b.s - a.s || (a.e.status === 'Closed') - (b.e.status === 'Closed')); return { R, loose };
+}
 export function find(q, E) {
-  const qn = norm(q), toks = qn.split(' ').filter(Boolean); if (!toks.length) return [];
-  E = E || build(); let R = E.map(e => ({ e, s: score(toks, qn, e) })).filter(r => r.s > 0), loose = false;
-  if (!R.length && toks.length > 1) { R = E.map(e => ({ e, s: score(toks, qn, e, true) })).filter(r => r.s > 0); loose = true; }   // nothing has every word: show what has most of them
-  R.sort((a, b) => b.s - a.s || (a.e.status === 'Closed') - (b.e.status === 'Closed'));
+  if (!norm(q)) return []; const { R, loose } = rank(q, E || build());
   const G = GROUPS.map(([k, name, max]) => ({ kind: k, name: name + (loose ? ' (closest, not every word found)' : ''), all: R.filter(r => r.e.kind === k).length, rows: R.filter(r => r.e.kind === k).slice(0, max) })).filter(g => g.rows.length);
   // a tool goes first only when its name is what was typed
   const t = G.findIndex(g => g.kind === 'tool'); if (t > -1 && G[t].rows[0].s >= 1.2) G.unshift(G.splice(t, 1)[0]);
   return G;
 }
-const QUESTION = /^(who|what|when|where|how|which|why|is|are|does|do|can|should|has|have)\b/i;
+export const QUESTION = /^(who|what|when|where|how|which|why|is|are|does|do|can|should|has|have)\b/i;
 function answerCard(G, q) {
   const g = G.find(x => x.kind === 'element'); if (!g || g.rows[0].s < 0.8) return '';
   const a = g.rows[0].e.a, dl = g.rows[0].e.dl || [], w = (a.warranties || [])[0], ex = w && X.expiry ? X.expiry(w) : '', open = S.defects.filter(d => d.status !== 'Closed' && Search_hitAny(q, d)).length;
@@ -122,6 +126,7 @@ async function ask(q, E, el) {
 }
 
 export function open(q0) {
+  if (S.hook && S.hook.find) return S.hook.find(q0);
   if ($('srch')) { $('srchQ').focus(); return; }
   const E = build(), el = document.createElement('div'); el.id = 'srch'; el.className = 'srch';
   el.innerHTML = `<div class="srbox"><div class="srtop"><span>🔍</span><input id="srchQ" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search or ask: tiles, unit 12, who installed the lift?"><button id="srchX" title="Close">✕</button></div><div id="srAsk"></div><div id="srchR" class="srres"></div></div>`;

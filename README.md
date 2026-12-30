@@ -13,6 +13,7 @@ dictation with a Gemini helper, photos with markup, and branded exports (PDF sch
 - **FM register (Excel)**: key dates, assets and warranties, maintenance schedule, compliance schedule, document index and open defects in one workbook for the client.
 
 **App:** https://tony-aria-reyna.github.io/defect-tool/
+**New version:** https://tony-aria-reyna.github.io/defect-tool/next.html (same sign-in, same records; `index.html?classic` always opens the current one)
 **Try it without signing in:** https://tony-aria-reyna.github.io/defect-tool/?demo (data stays in that browser only)
 
 ## How it works
@@ -21,6 +22,13 @@ dictation with a Gemini helper, photos with markup, and branded exports (PDF sch
   Firestore (projects, plans, room boundaries, defects) and Storage (plan images and photos).
 - Firestore keeps an offline copy, so the register works with no signal. Photos taken offline wait on the device and upload when back online.
 - Libraries are kept in `/lib` (Firebase 12.6.0, pdf.js, pdf-lib, JSZip, SheetJS), so nothing loads from other sites.
+
+## The new version (`next.html`, `next/`)
+- A second front end on the same modules and the same Firebase project. `next/boot.js` brings in the pop-ups and tool screens from `index.html`, so both versions share one copy of everything in `js/`.
+- The current app calls `S.hook` at a few points (opening a project, drawing the list, opening an item). `index.html` leaves the hooks empty and behaves as before; `next/shell.js` fills them in.
+- Every change to a defect from the new screens goes through `next/moves.js` and is written exactly as the current app writes it.
+- `js/which.js` sends a device that has switched (`localStorage rs-app = next`) from `index.html` to `next.html`, keeping the link. "Use the current version" under More tools switches back.
+- Money page: one record per project, `contract/_money` (project admins only), brought in from a file with `"schema": "resero-money/1"`. Never commit such a file here: this repository is public.
 
 ## Roles (per project)
 | Role | Can do |

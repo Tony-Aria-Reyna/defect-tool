@@ -22,6 +22,7 @@ export function initDrop(ctx) {
     if (!files.length) return dropFailed(skipped.length ? 'None of the dropped files could be read.' : 'Nothing came through with the drop.');
     if (hp && files.length === 1) { try { const h = await hp; if (h && h.kind === 'file') files[0]._handle = h; } catch (x) {} }
     if (!S.project) { if (files.length === 1 && ext(files[0]) === 'json' && S.sup) return X.Admin.importJson(files[0]).catch(err => toast(err.message, 6000)); toast(S.sup ? 'Drop a project pack (.json) here, or open a project first' : 'Open a project first, then drop the files'); return; }
+    if (S.project && S.hook && S.hook.drop && S.hook.drop(files)) return;   // the new app takes pictures for whatever is open
     if (!can.write() && !(where() === 'action' && can.edit()) && where() !== 'ready') { toast('Your role on this project cannot upload files'); return; }
     route(files).catch(err => { console.error(err); toast('Could not process the dropped files: ' + err.message, 6000); });
   });
