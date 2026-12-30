@@ -203,7 +203,8 @@ async function firebaseStore() {
     async getPrivate(pid, which) { try { const s = await readDoc(D('projects', pid, 'private', which || 'ai')); return s.exists() ? s.data() : {}; } catch (e) { return {}; } },
     async setPrivate(pid, data, which) { await F.setDoc(D('projects', pid, 'private', which || 'ai'), data, { merge: true }); },
     // generic project collections used by the FM modules (assets, docs, tasks, systems)
-    watchColl(pid, coll, cb, onErr) { return F.onSnapshot(C('projects', pid, coll), s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), e => onErr && onErr(e)); },
+    // only: [field, '==' or 'in', value], for a page that needs a few records out of a large collection
+    watchColl(pid, coll, cb, onErr, only) { return F.onSnapshot(only ? F.query(C('projects', pid, coll), F.where(...only)) : C('projects', pid, coll), s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), e => onErr && onErr(e)); },
     async saveItem(pid, coll, o) { const { id, ...rest } = o; coll = R(coll, id); await localWrite(F.setDoc(D('projects', pid, coll, id), JSON.parse(JSON.stringify(rest)))); logIt(pid, coll, id, 'save', rest); },
     async patchItem(pid, coll, id, patch, newHistory) { coll = R(coll, id); const p = { ...patch }; delete p.id; if (newHistory && newHistory.length) p.history = F.arrayUnion(...newHistory); await localWrite(F.updateDoc(D('projects', pid, coll, id), p)); logIt(pid, coll, id, 'update', patch, newHistory); },
     async deleteItem(pid, coll, id) { coll = R(coll, id); await localWrite(F.deleteDoc(D('projects', pid, coll, id))); logIt(pid, coll, id, 'delete', { deleted: true }); },
@@ -285,7 +286,7 @@ async function localStore(dbName, asUser) {
     async nextRef(pid, prefix) { const p = await get('projects/' + pid); p.seq = (p.seq || 0) + 1; await put('projects/' + pid, p); return (prefix || 'D') + '-' + String(p.seq).padStart(3, '0'); },
     async getPrivate(pid, which) { return (await get(`projects/${pid}/private/${which || 'ai'}`)) || {}; },
     async setPrivate(pid, data, which) { fits(data, true, ''); const k = `projects/${pid}/private/${which || 'ai'}`; await put(k, { ...((await get(k)) || {}), ...data }); },
-    watchColl(pid, coll, cb) { const k = pid + '/' + coll; (watchers[k] = watchers[k] || []).push(cb); emitC(pid, coll); return () => { watchers[k] = (watchers[k] || []).filter(x => x !== cb); }; },
+    watchColl(pid, coll, cb0, onErr, only) { const at = o => only[0].split('.').reduce((x, f) => x == null ? x : x[f], o), cb = only ? l => cb0(l.filter(o => only[1] === 'in' ? only[2].includes(at(o)) : at(o) === only[2])) : cb0; const k = pid + '/' + coll; (watchers[k] = watchers[k] || []).push(cb); emitC(pid, coll); return () => { watchers[k] = (watchers[k] || []).filter(x => x !== cb); }; },
     async saveItem(pid, coll, o) { const { id, ...rest } = o; coll = R(coll, id); fits(rest, false, ''); await put(`projects/${pid}/${coll}/${id}`, rest); emitC(pid, coll); },
     async patchItem(pid, coll, id, patch, newHistory) { coll = R(coll, id); const k = `projects/${pid}/${coll}/${id}`; const d = (await get(k)) || {}; const p = { ...patch }; delete p.id; fits(p, true, ''); fits(newHistory || [], true, 'history'); if (newHistory && newHistory.length) p.history = (d.history || []).concat(newHistory); await put(k, { ...d, ...p }); emitC(pid, coll); },
     async deleteItem(pid, coll, id) { coll = R(coll, id); await del(`projects/${pid}/${coll}/${id}`); emitC(pid, coll); },

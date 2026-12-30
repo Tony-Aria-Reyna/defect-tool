@@ -10,6 +10,8 @@ export function init(onLeave) {
   history.pushState({ root: 1 }, '');   // the app's main screen sits one step above the guard
   armed = true;
   addEventListener('popstate', e => {
+    // a shared link opened in a tab that already has the app only changes the part after #: nobody pressed back
+    if (!e.state && location.hash) { history.replaceState({ root: 1 }, '', location.href); return; }
     const atGuard = !e.state || !!e.state.guard;      // never rest on the guard entry: one more back would leave the app silently
     if (atGuard) history.pushState({ root: 1 }, '');
     if (ignore > 0) { ignore--; return; }

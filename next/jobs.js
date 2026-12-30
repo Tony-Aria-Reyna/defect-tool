@@ -21,7 +21,10 @@ export function watchOthers(changed) {
   want.forEach(p => {
     if (JOBS.other.has(p.id)) return; const c = { p, role: roleIn(p), plans: [], defects: [], fm: none(), off: [], ready: false }; JOBS.other.set(p.id, c); const oops = e => console.warn('watch', p.name, e && e.code);
     const scope = withJob(c, () => myScope()); c.off.push(S.store.watchDefects(p.id, l => { c.defects = l; c.ready = true; changed(p.id); }, oops, scope));
-    const coll = k => c.off.push(S.store.watchColl(p.id, k, l => { c.fm[k] = l; changed(p.id); }, oops));
-    if (['admin', 'editor', 'client'].includes(c.role)) ['actions', 'tasks', 'systems', 'assets'].forEach(coll); if (withJob(c, () => can.realAdmin())) coll('contract');
+    const coll = (k, only) => c.off.push(S.store.watchColl(p.id, k, l => { c.fm[k] = l; changed(p.id); }, oops, only));
+    if (['admin', 'editor', 'client'].includes(c.role)) ['actions', 'tasks', 'systems', 'assets'].forEach(k => coll(k));
+    // of the documents, only the warranties that wait for someone: to be reviewed, or sent back to the contractor
+    if (['admin', 'editor'].includes(c.role)) coll('docs', ['sub.status', '==', 'Awaiting review']); else if (c.role === 'contractor') coll('docs', ['sub.status', 'in', ['Failed check', 'Sent back']]);
+    if (withJob(c, () => can.realAdmin())) coll('contract');
   });
 }
